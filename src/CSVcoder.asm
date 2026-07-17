@@ -86,7 +86,7 @@ UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=0
 LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=0
+LOCAL_VER_BUILD=1
 
 section '.data' data readable writeable
 
@@ -225,11 +225,11 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.0)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.0)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.0)',13,10,'Latest: ',0
-updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder/releases/latest',0
-updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder/releases/latest',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.1)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.1)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.1)',13,10,'Latest: ',0
+updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
+updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
 
 accels:
@@ -1641,9 +1641,21 @@ ParseRemoteVersion:
  je .fail
  cmp byte [esi],'"'
  jne .next
- cmp dword [esi+1],'srev'
+ cmp byte [esi+1],'v'
  jne .next
- cmp dword [esi+5],'"noi'
+ cmp byte [esi+2],'e'
+ jne .next
+ cmp byte [esi+3],'r'
+ jne .next
+ cmp byte [esi+4],'s'
+ jne .next
+ cmp byte [esi+5],'i'
+ jne .next
+ cmp byte [esi+6],'o'
+ jne .next
+ cmp byte [esi+7],'n'
+ jne .next
+ cmp byte [esi+8],'"'
  jne .next
  add esi,9
 .colon:
@@ -1880,11 +1892,11 @@ section '.rsrc' resource data readable
 
  versioninfo version,4,1,0,0409h,04E4h,\
   'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.0',\
+  'FileVersion','0.1.0.1',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.0'
+  'ProductVersion','0.1.0.1'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\
