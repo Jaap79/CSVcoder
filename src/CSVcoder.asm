@@ -1,0 +1,1922 @@
+; CSVcoder 0.1 alpha - pure FASM / Win32 Unicode CSV editor
+format PE GUI 4.0
+entry start
+
+include 'api\win32wx.inc'
+
+IDI_APP=1
+ID_EDIT=100
+ID_GRID=101
+ID_STATUS=102
+ID_CELL=103
+IDM_NEW=201
+IDM_OPEN=202
+IDM_SAVE=203
+IDM_SAVEAS=204
+IDM_EXIT=205
+IDM_FIND=206
+IDM_REPLACE=207
+IDM_HRED=208
+IDM_HORANGE=209
+IDM_HYELLOW=210
+IDM_HGREEN=211
+IDM_RAW=212
+IDM_GRID=213
+IDM_DARK=214
+IDM_WRAP=215
+IDM_CHECKSUM=216
+IDM_UPDATE=217
+IDM_ABOUT=218
+
+ENC_UTF8=1
+ENC_UTF16LE=2
+ENC_UTF16BE=3
+EM_SETBKGNDCOLOR=1091
+EM_EXLIMITTEXT=1077
+EM_FINDTEXTEXW=1148
+EM_SETCHARFORMAT=1092
+SCF_SELECTION=1
+CFM_BACKCOLOR=04000000h
+CHARFORMAT2W_SIZE=116
+EM_SETTARGETDEVICE=1096
+ENM_CHANGE=1
+EM_SETEVENTMASK=1093
+WM_NOTIFY=004Eh
+WM_CONTEXTMENU=007Bh
+WM_SETREDRAW=11
+GWLP_WNDPROC=-4
+NM_DBLCLK=-3
+
+LVM_FIRST=1000h
+LVM_GETITEMCOUNT=LVM_FIRST+4
+LVM_DELETEALLITEMS=LVM_FIRST+9
+LVM_DELETECOLUMN=LVM_FIRST+28
+LVM_INSERTITEMW=LVM_FIRST+77
+LVM_INSERTCOLUMNW=LVM_FIRST+97
+LVM_GETITEMTEXTW=LVM_FIRST+115
+LVM_SETITEMTEXTW=LVM_FIRST+116
+LVM_SETEXTENDEDLISTVIEWSTYLE=LVM_FIRST+54
+LVM_GETSUBITEMRECT=LVM_FIRST+56
+LVM_GETCOLUMNW=LVM_FIRST+95
+LVM_SETBKCOLOR=LVM_FIRST+1
+LVM_SETTEXTCOLOR=LVM_FIRST+36
+LVM_SETTEXTBKCOLOR=LVM_FIRST+38
+LVIF_TEXT=1
+LVCF_FMT=1
+LVCF_WIDTH=2
+LVCF_TEXT=4
+LVCF_SUBITEM=8
+LVS_REPORT=1
+LVS_SHOWSELALWAYS=8
+LVS_SINGLESEL=4
+LVS_EX_GRIDLINES=1
+LVS_EX_FULLROWSELECT=20h
+LVS_EX_DOUBLEBUFFER=10000h
+LVIR_BOUNDS=0
+
+PROV_RSA_AES=24
+CRYPT_VERIFYCONTEXT=0F0000000h
+CALG_MD5=00008003h
+CALG_SHA_256=0000800Ch
+HP_HASHVAL=2
+INTERNET_OPEN_TYPE_PRECONFIG=0
+INTERNET_FLAG_RELOAD=80000000h
+INTERNET_FLAG_NO_CACHE_WRITE=04000000h
+UPDATE_BUF_SIZE=4096
+LOCAL_VER_MAJOR=0
+LOCAL_VER_MINOR=1
+LOCAL_VER_PATCH=0
+LOCAL_VER_BUILD=0
+
+section '.data' data readable writeable
+
+APP_CLASS du 'CSVcoder010Class',0
+APP_TITLE du 'CSVcoder 0.1 alpha',0
+VERSION_W du 'CSVcoder 0.1 alpha',0
+EDIT_CLASS du 'RICHEDIT50W',0
+GRID_CLASS du 'SysListView32',0
+WINEDIT_CLASS du 'EDIT',0
+STATIC_W du 'STATIC',0
+MSFTEDIT_DLL du 'Msftedit.dll',0
+findMsgString du 'commdlg_FindReplace',0
+
+hInst dd 0
+hwndMain dd 0
+hwndEdit dd 0
+hwndGrid dd 0
+hwndStatus dd 0
+hwndCell dd 0
+hMenuMain dd 0
+hMenuView dd 0
+hDarkBrush dd 0
+hLightBrush dd 0
+hFont dd 0
+hRichEdit dd 0
+hAccel dd 0
+hFindDlg dd 0
+oldCellProc dd 0
+findMsg dd 0
+loading dd 0
+modified dd 0
+darkmode dd 1
+wordwrap dd 0
+viewMode dd 0
+encoding dd ENC_UTF8
+hadBom dd 0
+cellRow dd -1
+cellCol dd -1
+cellCancel dd 0
+csvCols dd 0
+csvRows dd 0
+csvPtr dd 0
+csvEnd dd 0
+csvDelim dd 0
+rawPtr dd 0
+textPtr dd 0
+convPtr dd 0
+tmpLen dd 0
+tmpSize dd 0
+bytesIO dd 0
+hFile dd 0
+hashRead dd 0
+hProv dd 0
+hMd5 dd 0
+hSha dd 0
+hHashFile dd 0
+hashLen dd 0
+hInternet dd 0
+hUpdate dd 0
+updateRead dd 0
+
+wc WNDCLASS
+msg MSG
+ofn OPENFILENAME
+fr FINDREPLACE
+ft_chrg_min dd 0
+ft_chrg_max dd 0
+ft_text dd 0
+ft_res_min dd 0
+ft_res_max dd 0
+lvitem rb 60
+lvcolumn rb 44
+cellRect rb 16
+charFmt rb CHARFORMAT2W_SIZE
+
+filePath rw 260
+titleBuf rw 640
+statusBuf rw 512
+findBuf rw 256
+replaceBuf rw 256
+fieldBuf rw 4096
+headerBuf rw 256
+numBuf rw 16
+md5Hex rw 33
+shaHex rw 65
+hashBuf rb 32768
+md5Bin rb 16
+shaBin rb 32
+updateBuf rb UPDATE_BUF_SIZE
+remoteVersion rw 32
+
+menuFile du '&File',0
+menuEdit du '&Search',0
+menuView du '&View',0
+menuTools du '&Tools',0
+menuHelp du '&About',0
+mNew du '&New',9,'Ctrl+N',0
+mOpen du '&Open...',9,'Ctrl+O',0
+mSave du '&Save',9,'Ctrl+S',0
+mSaveAs du 'Save &As...',0
+mExit du 'E&xit',0
+mFind du '&Find...',9,'Ctrl+F',0
+mReplace du '&Replace...',9,'Ctrl+H',0
+mHighlight du 'Highlight selection',0
+mRed du '&Red',0
+mOrange du '&Orange',0
+mYellow du '&Yellow',0
+mGreen du '&Green',0
+mRaw du '&Raw CSV',0
+mGrid du '&Decoded Grid',9,'Ctrl+G',0
+mDark du '&Dark Mode',0
+mWrap du '&Word Wrap',0
+mChecksum du '&Checksum...',0
+mUpdate du '&Check for Updates...',0
+mAbout du '&About CSVcoder',0
+
+filterCsv du 'CSV files (*.csv)',0,'*.csv',0,'All files (*.*)',0,'*.*',0,0
+defaultExt du 'csv',0
+untitled du 'Untitled.csv',0
+savePrompt du 'Save changes before continuing?',0
+saveTitle du 'CSVcoder',0
+openFail du 'Could not open the selected file.',0
+saveFail du 'Could not save the file.',0
+parseEmpty du 'The document contains no CSV records.',0
+gridFail du 'Could not create the decoded CSV grid.',0
+statusRaw du 'Raw CSV',0
+statusGrid du 'Decoded Grid',0
+statusCols du ' columns, ',0
+statusRows du ' rows',0
+aboutText du 'CSVcoder 0.1 alpha',13,10,'Compact native CSV viewer/editor.',13,10,'Pure FASM, Win32, no CRT or bundled libraries.',13,10,13,10,'Security issues and bugs: jaapengel79@proton.me',0
+checksumTitle du 'Checksum',0
+md5Label du 'MD5: ',0
+shaLabel du 13,10,'SHA-256: ',0
+sourceFile du 13,10,13,10,'Source: file on disk',0
+sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
+updateTitle du 'Check for Updates',0
+updateAgent du 'CSVcoder update check',0
+updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.0)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.0)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.0)',13,10,'Latest: ',0
+updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder/releases/latest',0
+updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder/releases/latest',0
+columnTxt du 'Column ',0
+
+accels:
+ db FVIRTKEY or FCONTROL,0
+ dw 'N',IDM_NEW
+ db FVIRTKEY or FCONTROL,0
+ dw 'O',IDM_OPEN
+ db FVIRTKEY or FCONTROL,0
+ dw 'S',IDM_SAVE
+ db FVIRTKEY or FCONTROL,0
+ dw 'F',IDM_FIND
+ db FVIRTKEY or FCONTROL,0
+ dw 'H',IDM_REPLACE
+ db FVIRTKEY or FCONTROL,0
+ dw 'G',IDM_GRID
+ACCEL_COUNT=6
+
+section '.code' code readable executable
+
+start:
+ invoke GetModuleHandle,0
+ mov [hInst],eax
+ invoke LoadLibrary,MSFTEDIT_DLL
+ mov [hRichEdit],eax
+ invoke InitCommonControls
+ invoke RegisterWindowMessage,findMsgString
+ mov [findMsg],eax
+ invoke CreateSolidBrush,202020h
+ mov [hDarkBrush],eax
+ invoke CreateSolidBrush,0FFFFFFh
+ mov [hLightBrush],eax
+ invoke CreateFont,-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,FIXED_PITCH or FF_MODERN,0
+ mov [hFont],eax
+ invoke LoadCursor,0,IDC_ARROW
+ mov [wc.hCursor],eax
+ mov [wc.style],CS_HREDRAW or CS_VREDRAW
+ mov [wc.lpfnWndProc],WndProc
+ mov eax,[hInst]
+ mov [wc.hInstance],eax
+ invoke LoadIcon,[hInst],IDI_APP
+ mov [wc.hIcon],eax
+ mov [wc.hbrBackground],COLOR_WINDOW+1
+ mov [wc.lpszClassName],APP_CLASS
+ invoke RegisterClass,wc
+ call MakeMenu
+ invoke CreateAcceleratorTable,accels,ACCEL_COUNT
+ mov [hAccel],eax
+ invoke CreateWindowEx,0,APP_CLASS,APP_TITLE,WS_OVERLAPPEDWINDOW or WS_VISIBLE or WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,980,650,0,[hMenuMain],[hInst],0
+ mov [hwndMain],eax
+ call OpenCommandLineFile
+.loop:
+ invoke GetMessage,msg,0,0,0
+ test eax,eax
+ jz .done
+ cmp [hFindDlg],0
+ je .accel
+ invoke IsDialogMessage,[hFindDlg],msg
+ test eax,eax
+ jnz .loop
+.accel:
+ invoke TranslateAccelerator,[hwndMain],[hAccel],msg
+ test eax,eax
+ jnz .loop
+ invoke TranslateMessage,msg
+ invoke DispatchMessage,msg
+ jmp .loop
+.done:
+ invoke DeleteObject,[hDarkBrush]
+ invoke DeleteObject,[hLightBrush]
+ invoke DeleteObject,[hFont]
+ cmp [hRichEdit],0
+ je @f
+ invoke FreeLibrary,[hRichEdit]
+@@:
+ invoke ExitProcess,[msg.wParam]
+
+proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ mov eax,[wmsg]
+ cmp eax,WM_CREATE
+ je .create
+ cmp eax,WM_SIZE
+ je .size
+ cmp eax,WM_COMMAND
+ je .command
+ cmp eax,WM_NOTIFY
+ je .notify
+ cmp eax,WM_CTLCOLOREDIT
+ je .color
+ cmp eax,WM_CTLCOLORSTATIC
+ je .color
+ cmp eax,WM_DROPFILES
+ je .drop
+ cmp eax,WM_CLOSE
+ je .close
+ cmp eax,WM_DESTROY
+ je .destroy
+ mov ecx,[findMsg]
+ cmp eax,ecx
+ je .findmsg
+ invoke DefWindowProc,[hwnd],[wmsg],[wparam],[lparam]
+ ret
+.create:
+ mov eax,[hwnd]
+ mov [hwndMain],eax
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,EDIT_CLASS,0,WS_CHILD or WS_VISIBLE or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_NOHIDESEL,0,0,0,0,[hwnd],ID_EDIT,[hInst],0
+ mov [hwndEdit],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,[hwndEdit],EM_EXLIMITTEXT,0,07FFFFFFFh
+ invoke SendMessage,[hwndEdit],EM_SETEVENTMASK,0,ENM_CHANGE
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,GRID_CLASS,0,WS_CHILD or LVS_REPORT or LVS_SINGLESEL or LVS_SHOWSELALWAYS,0,0,0,0,[hwnd],ID_GRID,[hInst],0
+ mov [hwndGrid],eax
+ test eax,eax
+ jnz @f
+ invoke MessageBox,[hwnd],gridFail,APP_TITLE,MB_OK or MB_ICONERROR
+ @@:
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,[hwndGrid],LVM_SETEXTENDEDLISTVIEWSTYLE,0,LVS_EX_GRIDLINES or LVS_EX_FULLROWSELECT or LVS_EX_DOUBLEBUFFER
+ invoke CreateWindowEx,0,STATIC_W,statusRaw,WS_CHILD or WS_VISIBLE or SS_LEFT,0,0,0,0,[hwnd],ID_STATUS,[hInst],0
+ mov [hwndStatus],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke DragAcceptFiles,[hwnd],TRUE
+ call ApplyTheme
+ call UpdateTitle
+ xor eax,eax
+ ret
+.size:
+ call Layout
+ xor eax,eax
+ ret
+.color:
+ cmp [darkmode],0
+ je .lightcolor
+ invoke SetTextColor,[wparam],0E8E8E8h
+ invoke SetBkColor,[wparam],202020h
+ mov eax,[hDarkBrush]
+ ret
+.lightcolor:
+ invoke SetTextColor,[wparam],0
+ invoke SetBkColor,[wparam],0FFFFFFh
+ mov eax,[hLightBrush]
+ ret
+.command:
+ mov eax,[wparam]
+ mov edx,eax
+ and eax,0FFFFh
+ shr edx,16
+ cmp eax,ID_EDIT
+ jne .cellcmd
+ cmp edx,EN_CHANGE
+ jne .retzero
+ cmp [loading],0
+ jne .retzero
+ mov [modified],1
+ call UpdateTitle
+ cmp [viewMode],0
+ je .retzero
+ call ShowGrid
+ jmp .retzero
+.cellcmd:
+ cmp eax,ID_CELL
+ jne .menucommand
+ cmp edx,EN_KILLFOCUS
+ jne .retzero
+ call CommitCellEdit
+ jmp .retzero
+.menucommand:
+ cmp eax,IDM_NEW
+ je .new
+ cmp eax,IDM_OPEN
+ je .open
+ cmp eax,IDM_SAVE
+ je .save
+ cmp eax,IDM_SAVEAS
+ je .saveas
+ cmp eax,IDM_EXIT
+ je .close
+ cmp eax,IDM_FIND
+ je .find
+ cmp eax,IDM_REPLACE
+ je .replace
+ cmp eax,IDM_HRED
+ je .hred
+ cmp eax,IDM_HORANGE
+ je .horange
+ cmp eax,IDM_HYELLOW
+ je .hyellow
+ cmp eax,IDM_HGREEN
+ je .hgreen
+ cmp eax,IDM_RAW
+ je .raw
+ cmp eax,IDM_GRID
+ je .grid
+ cmp eax,IDM_DARK
+ je .dark
+ cmp eax,IDM_WRAP
+ je .wrap
+ cmp eax,IDM_CHECKSUM
+ je .checksum
+ cmp eax,IDM_UPDATE
+ je .update
+ cmp eax,IDM_ABOUT
+ je .about
+ jmp .retzero
+.new:
+ call ConfirmDiscard
+ test eax,eax
+ jz .retzero
+ call NewDocument
+ jmp .retzero
+.open:
+ call ConfirmDiscard
+ test eax,eax
+ jz .retzero
+ call ChooseOpen
+ jmp .retzero
+.save:
+ call SaveDocument
+ jmp .retzero
+.saveas:
+ call ChooseSave
+ jmp .retzero
+.find:
+ call ShowFind
+ jmp .retzero
+.replace:
+ call ShowReplace
+ jmp .retzero
+.hred:
+ mov eax,0000FFh
+ call HighlightSelection
+ jmp .retzero
+.horange:
+ mov eax,0080FFh
+ call HighlightSelection
+ jmp .retzero
+.hyellow:
+ mov eax,00FFFFh
+ call HighlightSelection
+ jmp .retzero
+.hgreen:
+ mov eax,0080FF80h
+ call HighlightSelection
+ jmp .retzero
+.raw:
+ call ShowRaw
+ jmp .retzero
+.grid:
+ call ShowGrid
+ jmp .retzero
+.dark:
+ xor [darkmode],1
+ call ApplyTheme
+ jmp .retzero
+.wrap:
+ xor [wordwrap],1
+ call RecreateEditor
+ jmp .retzero
+.checksum:
+ call ShowChecksums
+ jmp .retzero
+.update:
+ call CheckForUpdates
+ jmp .retzero
+.about:
+ invoke MessageBox,[hwnd],aboutText,APP_TITLE,MB_OK or MB_ICONINFORMATION
+ jmp .retzero
+.notify:
+ mov esi,[lparam]
+ cmp dword [esi+4],ID_GRID
+ jne .retzero
+ cmp dword [esi+8],NM_DBLCLK
+ jne .retzero
+ mov eax,[esi+12]
+ mov [cellRow],eax
+ mov eax,[esi+16]
+ mov [cellCol],eax
+ cmp [cellRow],0
+ jl .retzero
+ cmp [cellCol],0
+ jl .retzero
+ call BeginCellEdit
+ jmp .retzero
+.drop:
+ call ConfirmDiscard
+ test eax,eax
+ jz .dropdone
+ invoke DragQueryFile,[wparam],0,filePath,260
+ call OpenFileDocument
+.dropdone:
+ invoke DragFinish,[wparam]
+ jmp .retzero
+.findmsg:
+ call HandleFindMessage
+ jmp .retzero
+.close:
+ call ConfirmDiscard
+ test eax,eax
+ jz .retzero
+ invoke DestroyWindow,[hwnd]
+ jmp .retzero
+.destroy:
+ invoke PostQuitMessage,0
+.retzero:
+ xor eax,eax
+ ret
+endp
+
+proc CellProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_KEYDOWN
+ jne .default
+ cmp [wparam],VK_RETURN
+ je .commit
+ cmp [wparam],VK_ESCAPE
+ je .cancel
+.default:
+ invoke CallWindowProc,[oldCellProc],[hwnd],[wmsg],[wparam],[lparam]
+ ret
+.commit:
+ mov [cellCancel],0
+ invoke SetFocus,[hwndGrid]
+ xor eax,eax
+ ret
+.cancel:
+ mov [cellCancel],1
+ invoke SetFocus,[hwndGrid]
+ xor eax,eax
+ ret
+endp
+
+MakeMenu:
+ invoke CreateMenu
+ mov [hMenuMain],eax
+ invoke CreatePopupMenu
+ mov ebx,eax
+ invoke AppendMenu,ebx,MF_STRING,IDM_NEW,mNew
+ invoke AppendMenu,ebx,MF_STRING,IDM_OPEN,mOpen
+ invoke AppendMenu,ebx,MF_STRING,IDM_SAVE,mSave
+ invoke AppendMenu,ebx,MF_STRING,IDM_SAVEAS,mSaveAs
+ invoke AppendMenu,ebx,MF_SEPARATOR,0,0
+ invoke AppendMenu,ebx,MF_STRING,IDM_EXIT,mExit
+ invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuFile
+ invoke CreatePopupMenu
+ mov ebx,eax
+ invoke AppendMenu,ebx,MF_STRING,IDM_FIND,mFind
+ invoke AppendMenu,ebx,MF_STRING,IDM_REPLACE,mReplace
+ invoke CreatePopupMenu
+ mov ecx,eax
+ invoke AppendMenu,ecx,MF_STRING,IDM_HRED,mRed
+ invoke AppendMenu,ecx,MF_STRING,IDM_HORANGE,mOrange
+ invoke AppendMenu,ecx,MF_STRING,IDM_HYELLOW,mYellow
+ invoke AppendMenu,ecx,MF_STRING,IDM_HGREEN,mGreen
+ invoke AppendMenu,ebx,MF_POPUP,ecx,mHighlight
+ invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuEdit
+ invoke CreatePopupMenu
+ mov eax,eax
+ mov [hMenuView],eax
+ invoke AppendMenu,eax,MF_STRING,IDM_RAW,mRaw
+ invoke AppendMenu,[hMenuView],MF_STRING,IDM_GRID,mGrid
+ invoke AppendMenu,[hMenuView],MF_SEPARATOR,0,0
+ invoke AppendMenu,[hMenuView],MF_STRING,IDM_DARK,mDark
+ invoke AppendMenu,[hMenuView],MF_STRING,IDM_WRAP,mWrap
+ invoke AppendMenu,[hMenuMain],MF_POPUP,[hMenuView],menuView
+ invoke CreatePopupMenu
+ mov ebx,eax
+ invoke AppendMenu,ebx,MF_STRING,IDM_CHECKSUM,mChecksum
+ invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuTools
+ invoke CreatePopupMenu
+ mov ebx,eax
+ invoke AppendMenu,ebx,MF_STRING,IDM_UPDATE,mUpdate
+ invoke AppendMenu,ebx,MF_STRING,IDM_ABOUT,mAbout
+ invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuHelp
+ ret
+
+Layout:
+ invoke GetClientRect,[hwndMain],cellRect
+ mov ebx,dword [cellRect+8]
+ mov esi,dword [cellRect+12]
+ sub esi,24
+ invoke MoveWindow,[hwndEdit],0,0,ebx,esi,TRUE
+ invoke MoveWindow,[hwndGrid],0,0,ebx,esi,TRUE
+ invoke MoveWindow,[hwndStatus],6,esi,ebx,24,TRUE
+ ret
+
+ApplyTheme:
+ cmp [darkmode],0
+ je .light
+ invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_CHECKED
+ invoke SendMessage,[hwndEdit],EM_SETBKGNDCOLOR,0,202020h
+ invoke SetWindowTheme,[hwndGrid],0,0
+ invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0E8E8E8h
+ invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,202020h
+ invoke SendMessage,[hwndGrid],LVM_SETTEXTBKCOLOR,0,202020h
+ jmp .refresh
+.light:
+ invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_UNCHECKED
+ invoke SendMessage,[hwndEdit],EM_SETBKGNDCOLOR,1,0
+ invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0
+ invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,0FFFFFFh
+ invoke SendMessage,[hwndGrid],LVM_SETTEXTBKCOLOR,0,0FFFFFFh
+.refresh:
+ invoke InvalidateRect,[hwndMain],0,TRUE
+ ret
+
+FormatGridStatus:
+ mov edi,statusBuf
+ mov esi,statusGrid
+ call StrCopyW
+ mov ax,' '
+ stosw
+ mov word [edi],0
+ mov eax,[csvCols]
+ call AppendUIntW
+ mov esi,statusCols
+ call StrCatW
+ mov eax,[csvRows]
+ call AppendUIntW
+ mov esi,statusRows
+ call StrCatW
+ ret
+
+ShowRaw:
+ mov [viewMode],0
+ invoke ShowWindow,[hwndGrid],SW_HIDE
+ invoke ShowWindow,[hwndEdit],SW_SHOW
+ invoke SetWindowText,[hwndStatus],statusRaw
+ invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_CHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_UNCHECKED
+ invoke SetFocus,[hwndEdit]
+ ret
+
+ShowGrid:
+ call CommitCellEdit
+ call ParseCSVToGrid
+ test eax,eax
+ jz .ret
+ mov [viewMode],1
+ invoke ShowWindow,[hwndEdit],SW_HIDE
+ invoke ShowWindow,[hwndGrid],SW_SHOW
+ call FormatGridStatus
+ invoke SetWindowText,[hwndStatus],statusBuf
+ invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_CHECKED
+ invoke SetFocus,[hwndGrid]
+.ret:
+ ret
+
+RecreateEditor:
+ ; Toggle RichEdit horizontal scrolling without replacing the document window.
+ cmp [wordwrap],0
+ je .off
+ invoke CheckMenuItem,[hMenuMain],IDM_WRAP,MF_BYCOMMAND or MF_CHECKED
+ invoke SendMessage,[hwndEdit],EM_SETTARGETDEVICE,0,0
+ ret
+.off:
+ invoke CheckMenuItem,[hMenuMain],IDM_WRAP,MF_BYCOMMAND or MF_UNCHECKED
+ invoke SendMessage,[hwndEdit],EM_SETTARGETDEVICE,0,1
+ ret
+
+UpdateTitle:
+ mov edi,titleBuf
+ mov esi,APP_TITLE
+ call StrCopyW
+ mov ax,' '
+ stosw
+ mov ax,'-'
+ stosw
+ mov ax,' '
+ stosw
+ cmp [modified],0
+ je @f
+ mov ax,'*'
+ stosw
+ mov ax,' '
+ stosw
+@@:
+ cmp word [filePath],0
+ jne .path
+ mov esi,untitled
+ jmp .copy
+.path:
+ mov esi,filePath
+.copy:
+ call StrCopyW
+ invoke SetWindowText,[hwndMain],titleBuf
+ ret
+
+NewDocument:
+ mov [loading],1
+ invoke SetWindowText,[hwndEdit],0
+ mov [loading],0
+ mov word [filePath],0
+ mov [modified],0
+ mov [encoding],ENC_UTF8
+ mov [hadBom],1
+ call ClearGrid
+ call ShowRaw
+ call UpdateTitle
+ ret
+
+ConfirmDiscard:
+ cmp [modified],0
+ jne .ask
+ mov eax,1
+ ret
+.ask:
+ invoke MessageBox,[hwndMain],savePrompt,saveTitle,MB_YESNOCANCEL or MB_ICONQUESTION
+ cmp eax,IDCANCEL
+ je .no
+ cmp eax,IDNO
+ je .yes
+ call SaveDocument
+ test eax,eax
+ jz .no
+.yes:
+ mov eax,1
+ ret
+.no:
+ xor eax,eax
+ ret
+
+ChooseOpen:
+ invoke RtlZeroMemory,ofn,sizeof.OPENFILENAME
+ mov [ofn.lStructSize],sizeof.OPENFILENAME
+ mov eax,[hwndMain]
+ mov [ofn.hwndOwner],eax
+ mov [ofn.lpstrFilter],filterCsv
+ mov [ofn.lpstrFile],filePath
+ mov [ofn.nMaxFile],260
+ mov [ofn.Flags],OFN_FILEMUSTEXIST or OFN_PATHMUSTEXIST or OFN_HIDEREADONLY
+ mov [ofn.lpstrDefExt],defaultExt
+ mov word [filePath],0
+ invoke GetOpenFileName,ofn
+ test eax,eax
+ jz .ret
+ call OpenFileDocument
+.ret:
+ ret
+
+ChooseSave:
+ invoke RtlZeroMemory,ofn,sizeof.OPENFILENAME
+ mov [ofn.lStructSize],sizeof.OPENFILENAME
+ mov eax,[hwndMain]
+ mov [ofn.hwndOwner],eax
+ mov [ofn.lpstrFilter],filterCsv
+ mov [ofn.lpstrFile],filePath
+ mov [ofn.nMaxFile],260
+ mov [ofn.Flags],OFN_PATHMUSTEXIST or OFN_OVERWRITEPROMPT
+ mov [ofn.lpstrDefExt],defaultExt
+ invoke GetSaveFileName,ofn
+ test eax,eax
+ jz .fail
+ call WriteFileDocument
+ ret
+.fail:
+ xor eax,eax
+ ret
+
+SaveDocument:
+ cmp word [filePath],0
+ je ChooseSave
+ call WriteFileDocument
+ ret
+
+OpenFileDocument:
+ invoke CreateFile,filePath,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0
+ cmp eax,INVALID_HANDLE_VALUE
+ je .fail
+ mov [hFile],eax
+ invoke GetFileSize,eax,0
+ mov [tmpSize],eax
+ inc eax
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ test eax,eax
+ jz .closefail
+ mov [rawPtr],eax
+ invoke ReadFile,[hFile],[rawPtr],[tmpSize],bytesIO,0
+ invoke CloseHandle,[hFile]
+ mov [hFile],0
+ mov esi,[rawPtr]
+ mov eax,[tmpSize]
+ mov [encoding],ENC_UTF8
+ mov [hadBom],0
+ cmp eax,2
+ jb .utf8
+ cmp word [esi],0FEFFh
+ je .utf16le
+ cmp word [esi],0FFFEh
+ je .utf16be
+ cmp eax,3
+ jb .utf8
+ cmp byte [esi],0EFh
+ jne .utf8
+ cmp byte [esi+1],0BBh
+ jne .utf8
+ cmp byte [esi+2],0BFh
+ jne .utf8
+ add esi,3
+ sub eax,3
+ mov [hadBom],1
+.utf8:
+ mov [tmpLen],eax
+ invoke MultiByteToWideChar,CP_UTF8,0,esi,eax,0,0
+ inc eax
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ invoke MultiByteToWideChar,CP_UTF8,0,esi,[tmpLen],[textPtr],eax
+ jmp .set
+.utf16le:
+ mov [encoding],ENC_UTF16LE
+ mov [hadBom],1
+ add esi,2
+ sub eax,2
+ add eax,2
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov edi,eax
+ mov ecx,[tmpSize]
+ sub ecx,2
+ shr ecx,1
+ rep movsw
+ jmp .set
+.utf16be:
+ mov [encoding],ENC_UTF16BE
+ mov [hadBom],1
+ add esi,2
+ sub eax,2
+ add eax,2
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov edi,eax
+ mov ecx,[tmpSize]
+ sub ecx,2
+ shr ecx,1
+.swap:
+ lodsw
+ xchg al,ah
+ stosw
+ loop .swap
+.set:
+ mov [loading],1
+ invoke SetWindowText,[hwndEdit],[textPtr]
+ mov [loading],0
+ invoke GlobalFree,[textPtr]
+ invoke GlobalFree,[rawPtr]
+ mov [textPtr],0
+ mov [rawPtr],0
+ mov [modified],0
+ call ShowGrid
+ call UpdateTitle
+ mov eax,1
+ ret
+.closefail:
+ invoke CloseHandle,[hFile]
+.fail:
+ invoke MessageBox,[hwndMain],openFail,APP_TITLE,MB_OK or MB_ICONERROR
+ xor eax,eax
+ ret
+
+WriteFileDocument:
+ call CommitCellEdit
+ invoke SendMessage,[hwndEdit],WM_GETTEXTLENGTH,0,0
+ mov [tmpLen],eax
+ inc eax
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov eax,[tmpLen]
+ inc eax
+ invoke SendMessage,[hwndEdit],WM_GETTEXT,eax,[textPtr]
+ invoke CreateFile,filePath,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0
+ cmp eax,INVALID_HANDLE_VALUE
+ je .failfree
+ mov [hFile],eax
+ cmp [encoding],ENC_UTF16LE
+ je .save16le
+ cmp [encoding],ENC_UTF16BE
+ je .save16be
+ cmp [hadBom],0
+ je .utf8body
+ mov dword [statusBuf],0BFBBEFh
+ invoke WriteFile,[hFile],statusBuf,3,bytesIO,0
+.utf8body:
+ invoke WideCharToMultiByte,CP_UTF8,0,[textPtr],[tmpLen],0,0,0,0
+ mov [tmpSize],eax
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [convPtr],eax
+ invoke WideCharToMultiByte,CP_UTF8,0,[textPtr],[tmpLen],[convPtr],[tmpSize],0,0
+ invoke WriteFile,[hFile],[convPtr],[tmpSize],bytesIO,0
+ invoke GlobalFree,[convPtr]
+ jmp .saved
+.save16le:
+ mov word [statusBuf],0FEFFh
+ invoke WriteFile,[hFile],statusBuf,2,bytesIO,0
+ mov eax,[tmpLen]
+ shl eax,1
+ invoke WriteFile,[hFile],[textPtr],eax,bytesIO,0
+ jmp .saved
+.save16be:
+ mov word [statusBuf],0FFFEh
+ invoke WriteFile,[hFile],statusBuf,2,bytesIO,0
+ mov eax,[tmpLen]
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED,eax
+ mov [convPtr],eax
+ mov esi,[textPtr]
+ mov edi,eax
+ mov ecx,[tmpLen]
+.beswap:
+ lodsw
+ xchg al,ah
+ stosw
+ loop .beswap
+ mov eax,[tmpLen]
+ shl eax,1
+ invoke WriteFile,[hFile],[convPtr],eax,bytesIO,0
+ invoke GlobalFree,[convPtr]
+.saved:
+ invoke CloseHandle,[hFile]
+ invoke GlobalFree,[textPtr]
+ mov [modified],0
+ call UpdateTitle
+ mov eax,1
+ ret
+.failfree:
+ invoke GlobalFree,[textPtr]
+ invoke MessageBox,[hwndMain],saveFail,APP_TITLE,MB_OK or MB_ICONERROR
+ xor eax,eax
+ ret
+
+ClearGrid:
+ invoke SendMessage,[hwndGrid],LVM_DELETEALLITEMS,0,0
+.cols:
+ invoke SendMessage,[hwndGrid],LVM_DELETECOLUMN,0,0
+ test eax,eax
+ jnz .cols
+ mov [csvCols],0
+ mov [csvRows],0
+ ret
+
+GetEditorText:
+ invoke SendMessage,[hwndEdit],WM_GETTEXTLENGTH,0,0
+ mov [tmpLen],eax
+ inc eax
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov eax,[tmpLen]
+ inc eax
+ invoke SendMessage,[hwndEdit],WM_GETTEXT,eax,[textPtr]
+ mov eax,[textPtr]
+ mov [csvPtr],eax
+ mov ecx,[tmpLen]
+ lea eax,[eax+ecx*2]
+ mov [csvEnd],eax
+ ret
+
+ParseCSVToGrid:
+ call GetEditorText
+ call ClearGrid
+ cmp [tmpLen],0
+ jne .scan
+ invoke GlobalFree,[textPtr]
+ xor eax,eax
+ ret
+.scan:
+ mov ebx,0
+ mov edx,0
+.scanfield:
+ call CsvNextField
+ inc edx
+ cmp edx,256
+ jbe @f
+ mov edx,256
+@@:
+ cmp [csvDelim],1
+ je .scanfield
+ cmp edx,ebx
+ jbe @f
+ mov ebx,edx
+ @@:
+ xor edx,edx
+ cmp [csvDelim],3
+ jne .scanfield
+ test ebx,ebx
+ jnz .columns
+ invoke GlobalFree,[textPtr]
+ xor eax,eax
+ ret
+.columns:
+ mov [csvCols],ebx
+ mov eax,[textPtr]
+ mov [csvPtr],eax
+ xor edi,edi
+.header:
+ call CsvNextField
+ cmp word [fieldBuf],0
+ jne .havehead
+ call MakeColumnName
+ mov esi,headerBuf
+ jmp .inscol
+.havehead:
+ mov esi,fieldBuf
+.inscol:
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_FMT or LVCF_WIDTH or LVCF_TEXT or LVCF_SUBITEM
+ mov dword [lvcolumn+8],140
+ mov dword [lvcolumn+12],esi
+ mov dword [lvcolumn+20],edi
+ invoke SendMessage,[hwndGrid],LVM_INSERTCOLUMNW,edi,lvcolumn
+ inc edi
+ cmp [csvDelim],1
+ jne .fillheads
+ cmp edi,[csvCols]
+ jb .header
+.fillheads:
+ cmp edi,[csvCols]
+ jae .rows
+ call MakeColumnName
+ mov esi,headerBuf
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_FMT or LVCF_WIDTH or LVCF_TEXT or LVCF_SUBITEM
+ mov dword [lvcolumn+8],140
+ mov dword [lvcolumn+12],esi
+ mov dword [lvcolumn+20],edi
+ invoke SendMessage,[hwndGrid],LVM_INSERTCOLUMNW,edi,lvcolumn
+ inc edi
+ jmp .fillheads
+.rows:
+ xor ebx,ebx
+ ; If header parsing stopped on comma only because of the 256-column cap,
+ ; consume the remainder of that record before adding data rows.
+ cmp [csvDelim],2
+ je .rowstart
+ cmp [csvDelim],3
+ je .done
+.skiphead:
+ call CsvNextField
+ cmp [csvDelim],1
+ je .skiphead
+.rowstart:
+ mov eax,[csvPtr]
+ cmp eax,[csvEnd]
+ jae .done
+ xor edi,edi
+.field:
+ call CsvNextField
+ cmp edi,[csvCols]
+ jae .afterfield
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],ebx
+ mov dword [lvitem+8],edi
+ mov dword [lvitem+20],fieldBuf
+ test edi,edi
+ jnz .subitem
+ invoke SendMessage,[hwndGrid],LVM_INSERTITEMW,0,lvitem
+ jmp .afterfield
+.subitem:
+ invoke SendMessage,[hwndGrid],LVM_SETITEMTEXTW,ebx,lvitem
+.afterfield:
+ inc edi
+ cmp [csvDelim],1
+ je .field
+ inc ebx
+ cmp [csvDelim],3
+ jne .rowstart
+.done:
+ mov [csvRows],ebx
+ invoke GlobalFree,[textPtr]
+ mov [textPtr],0
+ mov eax,1
+ ret
+
+CsvNextField:
+ ; Output fieldBuf and csvDelim: 1 comma, 2 record end, 3 EOF.
+ push ebx
+ push esi
+ push edi
+ mov esi,[csvPtr]
+ mov edi,fieldBuf
+ xor ebx,ebx
+ mov [csvDelim],3
+ cmp esi,[csvEnd]
+ jae .finish
+ cmp word [esi],'"'
+ jne .plain
+ add esi,2
+.quoted:
+ cmp esi,[csvEnd]
+ jae .finish
+ mov ax,[esi]
+ add esi,2
+ cmp ax,'"'
+ jne .putq
+ cmp esi,[csvEnd]
+ jae .afterquote
+ cmp word [esi],'"'
+ jne .afterquote
+ add esi,2
+ mov ax,'"'
+.putq:
+ cmp ebx,4095
+ jae .quoted
+ stosw
+ inc ebx
+ jmp .quoted
+.afterquote:
+ cmp esi,[csvEnd]
+ jae .finish
+ cmp word [esi],','
+ je .comma
+ cmp word [esi],13
+ je .cr
+ cmp word [esi],10
+ je .lf
+ ; Be liberal with trailing whitespace/invalid data after a closing quote.
+ mov ax,[esi]
+ add esi,2
+ cmp ebx,4095
+ jae .afterquote
+ stosw
+ inc ebx
+ jmp .afterquote
+.plain:
+ cmp esi,[csvEnd]
+ jae .finish
+ mov ax,[esi]
+ cmp ax,','
+ je .comma
+ cmp ax,13
+ je .cr
+ cmp ax,10
+ je .lf
+ add esi,2
+ cmp ebx,4095
+ jae .plain
+ stosw
+ inc ebx
+ jmp .plain
+.comma:
+ add esi,2
+ mov [csvDelim],1
+ jmp .finish
+.cr:
+ add esi,2
+ cmp esi,[csvEnd]
+ jae @f
+ cmp word [esi],10
+ jne @f
+ add esi,2
+@@:
+ mov [csvDelim],2
+ jmp .finish
+.lf:
+ add esi,2
+ mov [csvDelim],2
+.finish:
+ mov word [edi],0
+ mov [csvPtr],esi
+ pop edi
+ pop esi
+ pop ebx
+ ret
+
+MakeColumnName:
+ push ecx
+ push edi
+ mov ecx,edi
+ mov edi,headerBuf
+ mov esi,columnTxt
+ call StrCopyW
+ mov eax,ecx
+ inc eax
+ call AppendUIntW
+ pop edi
+ pop ecx
+ ret
+
+BeginCellEdit:
+ cmp [hwndCell],0
+ jne .ret
+ mov dword [cellRect],LVIR_BOUNDS
+ mov eax,[cellCol]
+ mov dword [cellRect+4],eax
+ invoke SendMessage,[hwndGrid],LVM_GETSUBITEMRECT,[cellRow],cellRect
+ test eax,eax
+ jz .ret
+ invoke MapWindowPoints,[hwndGrid],[hwndMain],cellRect,2
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov eax,[cellRow]
+ mov dword [lvitem+4],eax
+ mov eax,[cellCol]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,[cellRow],lvitem
+ mov eax,dword [cellRect+8]
+ sub eax,dword [cellRect]
+ mov edx,dword [cellRect+12]
+ sub edx,dword [cellRect+4]
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,WINEDIT_CLASS,fieldBuf,WS_CHILD or WS_VISIBLE or ES_AUTOHSCROLL,dword [cellRect],dword [cellRect+4],eax,edx,[hwndMain],ID_CELL,[hInst],0
+ mov [hwndCell],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetWindowLong,[hwndCell],GWLP_WNDPROC,CellProc
+ mov [oldCellProc],eax
+ mov [cellCancel],0
+ invoke SetFocus,[hwndCell]
+ invoke SendMessage,[hwndCell],EM_SETSEL,0,-1
+.ret:
+ ret
+
+CommitCellEdit:
+ cmp [hwndCell],0
+ je .ret
+ cmp [cellCancel],0
+ jne .destroy
+ invoke GetWindowText,[hwndCell],fieldBuf,4096
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov eax,[cellCol]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ invoke SendMessage,[hwndGrid],LVM_SETITEMTEXTW,[cellRow],lvitem
+.destroy:
+ invoke DestroyWindow,[hwndCell]
+ mov [hwndCell],0
+ cmp [cellCancel],0
+ jne .ret
+ call SerializeGrid
+.ret:
+ ret
+
+SerializeGrid:
+ invoke SendMessage,[hwndEdit],WM_GETTEXTLENGTH,0,0
+ add eax,16384
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov edi,eax
+ mov ebx,-1
+.row:
+ xor esi,esi
+.cell:
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+8],esi
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ cmp ebx,-1
+ jne .datarow
+ ; Header text is stored in the ListView column; retrieve through LVM_GETCOLUMNW.
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],fieldBuf
+ mov dword [lvcolumn+16],4096
+ invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,esi,lvcolumn
+ jmp .append
+.datarow:
+ mov dword [lvitem+4],ebx
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,ebx,lvitem
+.append:
+ call AppendCsvField
+ inc esi
+ cmp esi,[csvCols]
+ jae .newline
+ mov ax,','
+ stosw
+ jmp .cell
+.newline:
+ mov ax,13
+ stosw
+ mov ax,10
+ stosw
+ inc ebx
+ cmp ebx,[csvRows]
+ jb .row
+ mov word [edi],0
+ mov [loading],1
+ invoke SetWindowText,[hwndEdit],[textPtr]
+ mov [loading],0
+ invoke GlobalFree,[textPtr]
+ mov [textPtr],0
+ mov [modified],1
+ call UpdateTitle
+ ret
+
+AppendCsvField:
+ push esi
+ push ebx
+ mov esi,fieldBuf
+ xor ebx,ebx
+.needs:
+ mov ax,[esi]
+ test ax,ax
+ jz .start
+ cmp ax,','
+ je .quote
+ cmp ax,'"'
+ je .quote
+ cmp ax,13
+ je .quote
+ cmp ax,10
+ je .quote
+ add esi,2
+ jmp .needs
+.quote:
+ mov ebx,1
+.start:
+ mov esi,fieldBuf
+ test ebx,ebx
+ jz .copy
+ mov ax,'"'
+ stosw
+.copy:
+ lodsw
+ test ax,ax
+ jz .fieldend
+ cmp ax,'"'
+ jne .one
+ test ebx,ebx
+ jz .one
+ stosw
+ mov ax,'"'
+.one:
+ stosw
+ jmp .copy
+.fieldend:
+ test ebx,ebx
+ jz @f
+ mov ax,'"'
+ stosw
+@@:
+ pop ebx
+ pop esi
+ ret
+
+ShowFind:
+ cmp [hFindDlg],0
+ jne .focus
+ invoke RtlZeroMemory,fr,sizeof.FINDREPLACE
+ mov [fr.lStructSize],sizeof.FINDREPLACE
+ mov eax,[hwndMain]
+ mov [fr.hwndOwner],eax
+ mov [fr.lpstrFindWhat],findBuf
+ mov [fr.wFindWhatLen],256
+ mov [fr.Flags],FR_DOWN
+ invoke FindText,fr
+ mov [hFindDlg],eax
+.focus:
+ invoke SetForegroundWindow,[hFindDlg]
+ ret
+
+ShowReplace:
+ cmp [hFindDlg],0
+ jne .focus
+ invoke RtlZeroMemory,fr,sizeof.FINDREPLACE
+ mov [fr.lStructSize],sizeof.FINDREPLACE
+ mov eax,[hwndMain]
+ mov [fr.hwndOwner],eax
+ mov [fr.lpstrFindWhat],findBuf
+ mov [fr.lpstrReplaceWith],replaceBuf
+ mov [fr.wFindWhatLen],256
+ mov [fr.wReplaceWithLen],256
+ mov [fr.Flags],FR_DOWN
+ invoke ReplaceText,fr
+ mov [hFindDlg],eax
+.focus:
+ invoke SetForegroundWindow,[hFindDlg]
+ ret
+
+HandleFindMessage:
+ mov eax,[fr.Flags]
+ test eax,FR_DIALOGTERM
+ jz .active
+ mov [hFindDlg],0
+ ret
+.active:
+ mov ebx,eax
+ call ShowRaw
+ test ebx,FR_REPLACEALL
+ jnz .replaceall
+ test ebx,FR_REPLACE
+ jnz .replaceone
+ test ebx,FR_FINDNEXT
+ jnz FindNext
+ ret
+.replaceone:
+ invoke SendMessage,[hwndEdit],EM_REPLACESEL,TRUE,replaceBuf
+ call FindNext
+ ret
+.replaceall:
+ invoke SendMessage,[hwndEdit],EM_SETSEL,0,0
+.rloop:
+ call FindNext
+ test eax,eax
+ jz .rdone
+ invoke SendMessage,[hwndEdit],EM_REPLACESEL,TRUE,replaceBuf
+ jmp .rloop
+.rdone:
+ ret
+
+FindNext:
+ invoke SendMessage,[hwndEdit],EM_GETSEL,ft_chrg_min,ft_chrg_max
+ mov eax,[ft_chrg_max]
+ mov [ft_chrg_min],eax
+ mov dword [ft_chrg_max],-1
+ mov dword [ft_text],findBuf
+ invoke SendMessage,[hwndEdit],EM_FINDTEXTEXW,FR_DOWN,ft_chrg_min
+ cmp eax,-1
+ jne .found
+ invoke MessageBeep,MB_ICONASTERISK
+ xor eax,eax
+ ret
+.found:
+ invoke SendMessage,[hwndEdit],EM_SETSEL,[ft_res_min],[ft_res_max]
+ invoke SendMessage,[hwndEdit],EM_SCROLLCARET,0,0
+ mov eax,1
+ ret
+
+HighlightSelection:
+ push eax
+ call ShowRaw
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_BACKCOLOR
+ pop eax
+ mov dword [charFmt+84],eax
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
+ ret
+
+ShowChecksums:
+ call ComputeHashes
+ mov edi,statusBuf
+ mov esi,md5Label
+ call StrCopyW
+ mov esi,md5Hex
+ call StrCatW
+ mov esi,shaLabel
+ call StrCatW
+ mov esi,shaHex
+ call StrCatW
+ cmp [modified],0
+ jne .buffer
+ cmp word [filePath],0
+ je .buffer
+ mov esi,sourceFile
+ jmp .show
+.buffer:
+ mov esi,sourceBuffer
+.show:
+ call StrCatW
+ invoke MessageBox,[hwndMain],statusBuf,checksumTitle,MB_OK or MB_ICONINFORMATION
+ ret
+
+ComputeHashes:
+ mov word [md5Hex],0
+ mov word [shaHex],0
+ invoke CryptAcquireContext,hProv,0,0,PROV_RSA_AES,CRYPT_VERIFYCONTEXT
+ test eax,eax
+ jz .ret
+ invoke CryptCreateHash,[hProv],CALG_MD5,0,0,hMd5
+ test eax,eax
+ jz .release
+ invoke CryptCreateHash,[hProv],CALG_SHA_256,0,0,hSha
+ test eax,eax
+ jz .destroymd5
+ cmp [modified],0
+ jne .buffer
+ cmp word [filePath],0
+ je .buffer
+ invoke CreateFile,filePath,GENERIC_READ,FILE_SHARE_READ or FILE_SHARE_WRITE,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0
+ cmp eax,INVALID_HANDLE_VALUE
+ je .buffer
+ mov [hHashFile],eax
+.read:
+ invoke ReadFile,[hHashFile],hashBuf,32768,hashRead,0
+ test eax,eax
+ jz .close
+ cmp [hashRead],0
+ je .close
+ invoke CryptHashData,[hMd5],hashBuf,[hashRead],0
+ invoke CryptHashData,[hSha],hashBuf,[hashRead],0
+ jmp .read
+.close:
+ invoke CloseHandle,[hHashFile]
+ jmp .finish
+.buffer:
+ invoke SendMessage,[hwndEdit],WM_GETTEXTLENGTH,0,0
+ mov [tmpLen],eax
+ inc eax
+ shl eax,1
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [textPtr],eax
+ mov eax,[tmpLen]
+ inc eax
+ invoke SendMessage,[hwndEdit],WM_GETTEXT,eax,[textPtr]
+ invoke WideCharToMultiByte,CP_UTF8,0,[textPtr],[tmpLen],0,0,0,0
+ mov [tmpSize],eax
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [convPtr],eax
+ invoke WideCharToMultiByte,CP_UTF8,0,[textPtr],[tmpLen],[convPtr],[tmpSize],0,0
+ invoke CryptHashData,[hMd5],[convPtr],[tmpSize],0
+ invoke CryptHashData,[hSha],[convPtr],[tmpSize],0
+ invoke GlobalFree,[convPtr]
+ invoke GlobalFree,[textPtr]
+.finish:
+ mov [hashLen],16
+ invoke CryptGetHashParam,[hMd5],HP_HASHVAL,md5Bin,hashLen,0
+ mov esi,md5Bin
+ mov ecx,16
+ mov edi,md5Hex
+ call BytesToHexW
+ mov [hashLen],32
+ invoke CryptGetHashParam,[hSha],HP_HASHVAL,shaBin,hashLen,0
+ mov esi,shaBin
+ mov ecx,32
+ mov edi,shaHex
+ call BytesToHexW
+ invoke CryptDestroyHash,[hSha]
+.destroymd5:
+ invoke CryptDestroyHash,[hMd5]
+.release:
+ invoke CryptReleaseContext,[hProv],0
+.ret:
+ ret
+
+BytesToHexW:
+ test ecx,ecx
+ jz .done
+.next:
+ lodsb
+ push ecx
+ push eax
+ shr al,4
+ and eax,0Fh
+ call NibbleToWide
+ stosw
+ pop eax
+ and eax,0Fh
+ call NibbleToWide
+ stosw
+ pop ecx
+ loop .next
+.done:
+ mov word [edi],0
+ ret
+
+NibbleToWide:
+ cmp al,9
+ jbe .digit
+ add al,'a'-10
+ xor ah,ah
+ ret
+.digit:
+ add al,'0'
+ xor ah,ah
+ ret
+
+CheckForUpdates:
+ mov byte [updateBuf],0
+ mov word [remoteVersion],0
+ invoke InternetOpen,updateAgent,INTERNET_OPEN_TYPE_PRECONFIG,0,0,0
+ test eax,eax
+ jz .fail
+ mov [hInternet],eax
+ invoke InternetOpenUrl,eax,updateUrl,0,0,INTERNET_FLAG_RELOAD or INTERNET_FLAG_NO_CACHE_WRITE,0
+ test eax,eax
+ jz .closeinet
+ mov [hUpdate],eax
+ invoke InternetReadFile,eax,updateBuf,UPDATE_BUF_SIZE-1,updateRead
+ test eax,eax
+ jz .closeboth
+ mov eax,[updateRead]
+ mov byte [updateBuf+eax],0
+ invoke InternetCloseHandle,[hUpdate]
+ invoke InternetCloseHandle,[hInternet]
+ call ParseRemoteVersion
+ test eax,eax
+ jz .fail
+ call IsRemoteNewer
+ test eax,eax
+ jnz .available
+ invoke MessageBox,[hwndMain],updateLatest,updateTitle,MB_OK or MB_ICONINFORMATION
+ ret
+.available:
+ mov edi,statusBuf
+ mov esi,updateAvailable
+ call StrCopyW
+ mov esi,remoteVersion
+ call StrCatW
+ mov esi,updateDownload
+ call StrCatW
+ invoke MessageBox,[hwndMain],statusBuf,updateTitle,MB_OK or MB_ICONINFORMATION
+ ret
+.closeboth:
+ invoke InternetCloseHandle,[hUpdate]
+.closeinet:
+ invoke InternetCloseHandle,[hInternet]
+.fail:
+ invoke MessageBox,[hwndMain],updateFail,updateTitle,MB_OK or MB_ICONWARNING
+ ret
+
+ParseRemoteVersion:
+ mov esi,updateBuf
+.search:
+ cmp byte [esi],0
+ je .fail
+ cmp byte [esi],'"'
+ jne .next
+ cmp dword [esi+1],'srev'
+ jne .next
+ cmp dword [esi+5],'"noi'
+ jne .next
+ add esi,9
+.colon:
+ cmp byte [esi],0
+ je .fail
+ cmp byte [esi],':'
+ je .quote
+ inc esi
+ jmp .colon
+.quote:
+ inc esi
+ cmp byte [esi],'"'
+ jne .quote
+ inc esi
+ mov edi,remoteVersion
+ mov ecx,31
+.copy:
+ mov al,[esi]
+ cmp al,'"'
+ je .done
+ test al,al
+ jz .fail
+ xor ah,ah
+ stosw
+ inc esi
+ loop .copy
+.done:
+ mov word [edi],0
+ mov eax,1
+ ret
+.next:
+ inc esi
+ jmp .search
+.fail:
+ xor eax,eax
+ ret
+
+IsRemoteNewer:
+ mov esi,remoteVersion
+ call ParseVersionPart
+ cmp eax,LOCAL_VER_MAJOR
+ ja .yes
+ jb .no
+ call ParseVersionPart
+ cmp eax,LOCAL_VER_MINOR
+ ja .yes
+ jb .no
+ call ParseVersionPart
+ cmp eax,LOCAL_VER_PATCH
+ ja .yes
+ jb .no
+ call ParseVersionPart
+ cmp eax,LOCAL_VER_BUILD
+ ja .yes
+.no:
+ xor eax,eax
+ ret
+.yes:
+ mov eax,1
+ ret
+
+ParseVersionPart:
+ xor eax,eax
+ xor ebx,ebx
+.loop:
+ mov bl,[esi]
+ cmp bl,'0'
+ jb .done
+ cmp bl,'9'
+ ja .done
+ imul eax,eax,10
+ sub bl,'0'
+ add eax,ebx
+ inc esi
+ jmp .loop
+.done:
+ cmp byte [esi],'.'
+ jne @f
+ inc esi
+@@:
+ ret
+
+OpenCommandLineFile:
+ invoke GetCommandLine
+ invoke CommandLineToArgvW,eax,tmpLen
+ test eax,eax
+ jz .ret
+ mov [convPtr],eax
+ cmp [tmpLen],2
+ jb .free
+ mov eax,[eax+4]
+ mov esi,eax
+ mov edi,filePath
+ call StrCopyW
+ call OpenFileDocument
+.free:
+ invoke LocalFree,[convPtr]
+.ret:
+ ret
+
+StrCopyW:
+.loop:
+ lodsw
+ stosw
+ test ax,ax
+ jnz .loop
+ sub edi,2
+ ret
+
+StrCatW:
+.find:
+ cmp word [edi],0
+ je .append
+ add edi,2
+ jmp .find
+.append:
+ call StrCopyW
+ ret
+
+AppendUIntW:
+ push ebx
+ push ecx
+ push edx
+ push esi
+ mov esi,numBuf+30
+ mov word [esi],0
+ mov ebx,10
+ test eax,eax
+ jnz .digits
+ sub esi,2
+ mov word [esi],'0'
+ jmp .copy
+.digits:
+ xor edx,edx
+ div ebx
+ add dx,'0'
+ sub esi,2
+ mov [esi],dx
+ test eax,eax
+ jnz .digits
+.copy:
+ call StrCatW
+ pop esi
+ pop edx
+ pop ecx
+ pop ebx
+ ret
+
+section '.rsrc' resource data readable
+ directory RT_ICON,icons,\
+           RT_GROUP_ICON,group_icons,\
+           RT_VERSION,versions
+
+ resource icons,\
+          1,0409h,app_icon_16,\
+          2,0409h,app_icon_32
+
+ resource group_icons,\
+          IDI_APP,0409h,app_icon_group
+
+ resource versions,1,0409h,version
+
+ ; Charcoal tile and white/orange CSV monogram, matching ByteForge's
+ ; native embedded icon construction while remaining a separate mark.
+ macro csvcoder_icon label,icon_width,icon_height
+  { local data
+    label dd RVA data,40+icon_width*icon_height*4+icon_height*4,0,0
+    data:
+      dd 40,icon_width,icon_height*2
+      dw 1,32
+      dd 0,icon_width*icon_height*4,0,0,0,0
+
+    csv_row = 0
+    while csv_row < icon_height
+      csv_col = 0
+      while csv_col < icon_width
+        csv_x = csv_col*32/icon_width
+        csv_y = (icon_height-1-csv_row)*32/icon_height
+        csv_pixel = 0FF1B1E24h
+
+        ; C - cool white.
+        if ((csv_x >= 4) & (csv_x <= 6) & (csv_y >= 9) & (csv_y <= 22)) |\
+           ((csv_x >= 6) & (csv_x <= 11) & (csv_y >= 7) & (csv_y <= 9)) |\
+           ((csv_x >= 6) & (csv_x <= 11) & (csv_y >= 22) & (csv_y <= 24))
+          csv_pixel = 0FFF1F4F6h
+        end if
+
+        ; S - ByteForge orange.
+        if ((csv_x >= 13) & (csv_x <= 20) & (csv_y >= 7) & (csv_y <= 9)) |\
+           ((csv_x >= 13) & (csv_x <= 15) & (csv_y >= 9) & (csv_y <= 15)) |\
+           ((csv_x >= 13) & (csv_x <= 20) & (csv_y >= 14) & (csv_y <= 16)) |\
+           ((csv_x >= 18) & (csv_x <= 20) & (csv_y >= 16) & (csv_y <= 22)) |\
+           ((csv_x >= 13) & (csv_x <= 20) & (csv_y >= 22) & (csv_y <= 24))
+          csv_pixel = 0FFFF982Eh
+        end if
+
+        ; V - white with an orange point tying the mark together.
+        if ((csv_x >= 22) & (csv_x <= 24) & (csv_y >= 7) & (csv_y <= 18)) |\
+           ((csv_x >= 28) & (csv_x <= 30) & (csv_y >= 7) & (csv_y <= 18)) |\
+           ((csv_x >= 23) & (csv_x <= 25) & (csv_y >= 17) & (csv_y <= 21)) |\
+           ((csv_x >= 27) & (csv_x <= 29) & (csv_y >= 17) & (csv_y <= 21))
+          csv_pixel = 0FFF1F4F6h
+        end if
+        if (csv_x >= 25) & (csv_x <= 27) & (csv_y >= 21) & (csv_y <= 24)
+          csv_pixel = 0FFFF982Eh
+        end if
+
+        dd csv_pixel
+        csv_col = csv_col+1
+      end while
+      csv_row = csv_row+1
+    end while
+
+    repeat icon_height
+      dd 0
+    end repeat
+    align 4 }
+
+ csvcoder_icon app_icon_16,16,16
+ csvcoder_icon app_icon_32,32,32
+
+ app_icon_group dd RVA app_icon_group_data,34,0,0
+ app_icon_group_data:
+   dw 0,1,2
+   db 16,16,0,0
+   dw 1,32
+   dd 40+16*16*4+16*4
+   dw 1
+   db 32,32,0,0
+   dw 1,32
+   dd 40+32*32*4+32*4
+   dw 2
+   align 4
+
+ versioninfo version,4,1,0,0409h,04E4h,\
+  'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
+  'FileVersion','0.1.0.0',\
+  'InternalName','CSVcoder',\
+  'OriginalFilename','CSVcoder.exe',\
+  'ProductName','CSVcoder',\
+  'ProductVersion','0.1.0.0'
+
+section '.idata' import data readable writeable
+library kernel32,'KERNEL32.DLL',\
+ user32,'USER32.DLL',\
+ gdi32,'GDI32.DLL',\
+ comdlg32,'COMDLG32.DLL',\
+ comctl32,'COMCTL32.DLL',\
+ shell32,'SHELL32.DLL',\
+ advapi32,'ADVAPI32.DLL',\
+ wininet,'WININET.DLL',\
+ uxtheme,'UXTHEME.DLL'
+
+include 'api\kernel32.inc'
+include 'api\user32.inc'
+include 'api\gdi32.inc'
+include 'api\comdlg32.inc'
+import comctl32,InitCommonControls,'InitCommonControls'
+import shell32,\
+ DragAcceptFiles,'DragAcceptFiles',\
+ DragFinish,'DragFinish',\
+ DragQueryFile,'DragQueryFileW',\
+ CommandLineToArgvW,'CommandLineToArgvW'
+import advapi32,\
+ CryptAcquireContext,'CryptAcquireContextW',\
+ CryptCreateHash,'CryptCreateHash',\
+ CryptHashData,'CryptHashData',\
+ CryptGetHashParam,'CryptGetHashParam',\
+ CryptDestroyHash,'CryptDestroyHash',\
+ CryptReleaseContext,'CryptReleaseContext'
+import wininet,\
+ InternetOpen,'InternetOpenW',\
+ InternetOpenUrl,'InternetOpenUrlW',\
+ InternetReadFile,'InternetReadFile',\
+ InternetCloseHandle,'InternetCloseHandle'
+import uxtheme,SetWindowTheme,'SetWindowTheme'

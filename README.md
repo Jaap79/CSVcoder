@@ -1,0 +1,34 @@
+# CSVcoder
+
+CSVcoder is een compacte native Windows CSV-viewer/editor in pure FASM. De applicatie gebruikt alleen Win32-systeem-DLL's en levert één zelfstandige executable op.
+
+> Huidige status: **0.1 alpha**. Bedoeld om vroeg te testen; maak een kopie van belangrijke CSV-bestanden voordat je ze overschrijft.
+
+## Functies
+
+- Raw CSV-editor en direct gedecodeerde tabelweergave.
+- RFC 4180-achtige parser: quoted fields, escaped quotes, komma's en regeleinden binnen quoted fields.
+- Bewerken van tabelcellen via dubbelklik; de raw CSV wordt direct opnieuw opgebouwd.
+- New, Open, Save, Save As en Exit.
+- Find, Replace en selectie-highlights in rood, oranje, geel en groen.
+- Dark mode en Word Wrap.
+- MD5- en SHA-256-checksums van het bestand of de actuele, nog niet opgeslagen editorbuffer.
+- Handmatige updatecheck; geen startup-request en geen telemetry.
+- UTF-8 (met/zonder BOM) en UTF-16LE/BE BOM bij openen; opslaan behoudt het gedetecteerde formaat.
+
+## Build
+
+```powershell
+.\scripts\build.ps1
+```
+
+Standaard wordt `C:\LOOT\FASM\FASM.EXE` gebruikt. Een ander pad kan met `-FasmPath` worden opgegeven.
+
+## Gebruik
+
+- `View -> Raw CSV` toont de teksteditor.
+- `View -> Decoded Grid` parseert de actuele editorinhoud en toont kolommen en rijen.
+- Dubbelklik een gridcel om deze te wijzigen; Enter commit, Escape annuleert.
+- De eerste CSV-record wordt als kolomkop gebruikt. Ontbrekende of lege koppen krijgen een generieke naam.
+
+CSVcoder is een apart project; er is geen runtime-afhankelijkheid op ByteForge.
