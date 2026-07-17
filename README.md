@@ -12,7 +12,9 @@ CSVcoder is een compacte native Windows CSV-viewer/editor in pure FASM. De appli
 - Bewerken van tabelcellen via dubbelklik; de raw CSV wordt direct opnieuw opgebouwd.
 - New, Open, Save, Save As en Exit.
 - Afzonderlijk zoeken in Raw CSV of Decoded Grid; grid-search wijst de gevonden cel aan.
-- Replace in raw CSV en highlights in rood, oranje, geel en groen via Tools of rechtermuisknop.
+- Replace in raw CSV en highlights in rood, oranje, geel en groen via Tools of rechtermuisknop; dezelfde kleur opnieuw kiezen verwijdert alleen de markering.
+- Highlight All markeert of demarkeert alle overeenkomsten in Raw CSV of alle overeenkomende cellen in Decoded Grid.
+- PDF-export van Decoded Grid met Unicode-tekst, highlightkleuren en automatische paginering over A4-pagina's.
 - Dark mode en Word Wrap.
 - Fontkeuze: Courier New, Segoe UI, Georgia en Consolas.
 - MD5- en SHA-256-checksums van het bestand of de actuele, nog niet opgeslagen editorbuffer.
@@ -35,6 +37,7 @@ Standaard wordt `C:\LOOT\FASM\FASM.EXE` gebruikt. Een ander pad kan met `-FasmPa
 - Dubbelklik een gridcel om deze te wijzigen; Enter commit, Escape annuleert.
 - Dubbelklik een kolomscheiding om de breedte aan de kolomkop aan te passen.
 - Horizontaal scrollen werkt met een horizontaal muiswiel of Shift+muiswiel.
+- `File -> Export Grid as PDF` is alleen beschikbaar in Decoded Grid en gebruikt de Windows-printer `Microsoft Print to PDF`.
 - De eerste CSV-record wordt als kolomkop gebruikt. Ontbrekende of lege koppen krijgen een generieke naam.
 
 CSVcoder is een apart project; er is geen runtime-afhankelijkheid op ByteForge.

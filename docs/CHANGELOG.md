@@ -2,6 +2,9 @@
 
 ## 0.1 alpha - 2026-07-17
 
+- Build 0.1.0.4: dezelfde highlightkleur opnieuw kiezen verwijdert de kleur zonder gegevens te wijzigen.
+- Highlight All toegevoegd voor alle overeenkomsten in Raw CSV en alle overeenkomende cellen in Decoded Grid.
+- PDF-export van Decoded Grid toegevoegd, met highlightkleuren en automatische rij- en kolompaginering op A4.
 - Build 0.1.0.3: highlight in Raw CSV en Decoded Grid, inclusief kleurkeuze onder Tools en de rechtermuisknop.
 - Gescheiden zoekfuncties voor Raw CSV en Decoded Grid; grid-search markeert de gevonden cel.
 - Dubbelklikken op een kolomscheiding past de breedte aan de kolomkop aan.

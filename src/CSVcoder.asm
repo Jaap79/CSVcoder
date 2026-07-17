@@ -39,6 +39,11 @@ IDM_FONT_SEGOE=224
 IDM_FONT_GEORGIA=225
 IDM_FONT_CONSOLAS=226
 IDM_FIND_GRID=227
+IDM_HALL_RED=228
+IDM_HALL_ORANGE=229
+IDM_HALL_YELLOW=230
+IDM_HALL_GREEN=231
+IDM_EXPORT_PDF=232
 
 ENC_UTF8=1
 ENC_UTF16LE=2
@@ -47,12 +52,14 @@ EM_SETBKGNDCOLOR=1091
 EM_EXLIMITTEXT=1077
 EM_FINDTEXTEXW=1148
 EM_SETCHARFORMAT=1092
+EM_GETCHARFORMAT=1082
 SCF_DEFAULT=0
 SCF_SELECTION=1
 SCF_ALL=4
 CFM_COLOR=40000000h
 CFM_FACE=20000000h
 CFM_BACKCOLOR=04000000h
+CFE_AUTOBACKCOLOR=04000000h
 CHARFORMAT2W_SIZE=116
 EM_SETTARGETDEVICE=1096
 ENM_CHANGE=1
@@ -130,7 +137,7 @@ UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=0
 LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=3
+LOCAL_VER_BUILD=4
 FONT_DEFAULT=0
 FONT_SEGOE=1
 FONT_GEORGIA=2
@@ -164,6 +171,7 @@ hwndCell dd 0
 hwndDelimiter dd 0
 hwndDelimiterEdit dd 0
 hMenuMain dd 0
+hMenuFile dd 0
 hMenuView dd 0
 hMenuDelimiter dd 0
 hMenuFont dd 0
@@ -186,6 +194,7 @@ textColor dd 0E8E8E8h
 wordwrap dd 0
 viewMode dd 0
 findTarget dd 0
+highlightAllMode dd 0
 editorFontChoice dd FONT_DEFAULT
 delimiterMode dd DELIM_COMMA
 delimiterChar dw ','
@@ -201,6 +210,8 @@ gridHighlightPtr dd 0
 gridFindRow dd -1
 gridFindCol dd -1
 highlightColor dd 0
+savedSelStart dd 0
+savedSelEnd dd 0
 csvPtr dd 0
 csvEnd dd 0
 csvDelim dd 0
@@ -220,6 +231,28 @@ hashLen dd 0
 hInternet dd 0
 hUpdate dd 0
 updateRead dd 0
+pdfDC dd 0
+pdfFont dd 0
+pdfOldFont dd 0
+pdfHeaderBrush dd 0
+pdfHighlightBrush dd 0
+pdfPageWidth dd 0
+pdfPageHeight dd 0
+pdfDpiX dd 0
+pdfDpiY dd 0
+pdfMarginX dd 0
+pdfMarginY dd 0
+pdfRowHeight dd 0
+pdfColsPerPage dd 0
+pdfRowsPerPage dd 0
+pdfCellWidth dd 0
+pdfColStart dd 0
+pdfRowStart dd 0
+pdfCurRow dd 0
+pdfCurCol dd 0
+pdfLocalCol dd 0
+pdfY dd 0
+pdfBgColor dd 0
 
 wc WNDCLASS
 msg MSG
@@ -235,8 +268,11 @@ lvcolumn rb 44
 cellRect rb 16
 charFmt rb CHARFORMAT2W_SIZE
 headerHit rb 16
+pdfRect rb 16
+pdfDocInfo rb 20
 
 filePath rw 260
+pdfPath rw 260
 titleBuf rw 640
 statusBuf rw 512
 findBuf rw 256
@@ -267,11 +303,17 @@ mNew du '&New File',9,'Ctrl+N',0
 mOpen du '&Open File...',9,'Ctrl+O',0
 mSave du '&Save',9,'Ctrl+S',0
 mSaveAs du 'Save &As...',9,'Ctrl+Shift+S',0
+mExportPdf du 'Export Grid as &PDF...',0
 mExit du 'E&xit',9,'Ctrl+Q',0
 mFindRaw du 'Find in &raw file...',9,'Ctrl+F',0
 mFindGrid du 'Find in &grid view...',9,'Ctrl+Shift+F',0
 mReplace du '&Replace in raw file...',9,'Ctrl+H',0
 mHighlight du 'Highlight selection',0
+mHighlightAll du 'Highlight all occurrences...',0
+mAllRed du '&Red...',0
+mAllOrange du '&Orange...',0
+mAllYellow du '&Yellow...',0
+mAllGreen du '&Green...',0
 mRed du '&Red',9,'Ctrl+1',0
 mOrange du '&Orange',9,'Ctrl+2',0
 mYellow du '&Yellow',9,'Ctrl+3',0
@@ -295,7 +337,14 @@ mUpdate du '&Check for Updates...',9,'Ctrl+U',0
 mAbout du '&About CSVcoder',0
 
 filterCsv du 'CSV files (*.csv)',0,'*.csv',0,'All files (*.*)',0,'*.*',0,0
+filterPdf du 'PDF files (*.pdf)',0,'*.pdf',0,0
 defaultExt du 'csv',0
+pdfExt du 'pdf',0
+pdfDriver du 'WINSPOOL',0
+pdfPrinter du 'Microsoft Print to PDF',0
+pdfDocName du 'CSVcoder Grid Export',0
+pdfFail du 'Could not export the grid to PDF. Verify that Microsoft Print to PDF is installed.',0
+pdfTitle du 'Export Grid as PDF',0
 untitled du 'Untitled.csv',0
 savePrompt du 'Save changes before continuing?',0
 saveTitle du 'CSVcoder',0
@@ -316,9 +365,9 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.3)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.3)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.3)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.4)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.4)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.4)',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
@@ -539,6 +588,8 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .save
  cmp eax,IDM_SAVEAS
  je .saveas
+ cmp eax,IDM_EXPORT_PDF
+ je .exportpdf
  cmp eax,IDM_EXIT
  je .close
  cmp eax,IDM_FIND_RAW
@@ -555,6 +606,14 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .hyellow
  cmp eax,IDM_HGREEN
  je .hgreen
+ cmp eax,IDM_HALL_RED
+ je .hallred
+ cmp eax,IDM_HALL_ORANGE
+ je .hallorange
+ cmp eax,IDM_HALL_YELLOW
+ je .hallyellow
+ cmp eax,IDM_HALL_GREEN
+ je .hallgreen
  cmp eax,IDM_RAW
  je .raw
  cmp eax,IDM_GRID
@@ -604,6 +663,9 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .saveas:
  call ChooseSave
  jmp .retzero
+.exportpdf:
+ call ChooseExportPDF
+ jmp .retzero
 .findraw:
  mov [findTarget],0
  call ShowFind
@@ -630,6 +692,22 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .hgreen:
  mov eax,0080FF80h
  call ApplyHighlight
+ jmp .retzero
+.hallred:
+ mov eax,0000FFh
+ call BeginHighlightAll
+ jmp .retzero
+.hallorange:
+ mov eax,0080FFh
+ call BeginHighlightAll
+ jmp .retzero
+.hallyellow:
+ mov eax,00FFFFh
+ call BeginHighlightAll
+ jmp .retzero
+.hallgreen:
+ mov eax,0080FF80h
+ call BeginHighlightAll
  jmp .retzero
 .raw:
  call ShowRaw
@@ -1009,10 +1087,12 @@ MakeMenu:
  mov [hMenuMain],eax
  invoke CreatePopupMenu
  mov ebx,eax
+ mov [hMenuFile],eax
  invoke AppendMenu,ebx,MF_STRING,IDM_NEW,mNew
  invoke AppendMenu,ebx,MF_STRING,IDM_OPEN,mOpen
  invoke AppendMenu,ebx,MF_STRING,IDM_SAVE,mSave
  invoke AppendMenu,ebx,MF_STRING,IDM_SAVEAS,mSaveAs
+ invoke AppendMenu,ebx,MF_STRING or MF_GRAYED,IDM_EXPORT_PDF,mExportPdf
  invoke AppendMenu,ebx,MF_SEPARATOR,0,0
  invoke AppendMenu,ebx,MF_STRING,IDM_EXIT,mExit
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuFile
@@ -1049,12 +1129,20 @@ MakeMenu:
  invoke CreatePopupMenu
  mov ebx,eax
  invoke CreatePopupMenu
- mov ecx,eax
- invoke AppendMenu,ecx,MF_STRING,IDM_HRED,mRed
- invoke AppendMenu,ecx,MF_STRING,IDM_HORANGE,mOrange
- invoke AppendMenu,ecx,MF_STRING,IDM_HYELLOW,mYellow
- invoke AppendMenu,ecx,MF_STRING,IDM_HGREEN,mGreen
- invoke AppendMenu,ebx,MF_POPUP,ecx,mHighlight
+ mov esi,eax
+ invoke AppendMenu,esi,MF_STRING,IDM_HRED,mRed
+ invoke AppendMenu,esi,MF_STRING,IDM_HORANGE,mOrange
+ invoke AppendMenu,esi,MF_STRING,IDM_HYELLOW,mYellow
+ invoke AppendMenu,esi,MF_STRING,IDM_HGREEN,mGreen
+ invoke CreatePopupMenu
+ mov edi,eax
+ invoke AppendMenu,edi,MF_STRING,IDM_HALL_RED,mAllRed
+ invoke AppendMenu,edi,MF_STRING,IDM_HALL_ORANGE,mAllOrange
+ invoke AppendMenu,edi,MF_STRING,IDM_HALL_YELLOW,mAllYellow
+ invoke AppendMenu,edi,MF_STRING,IDM_HALL_GREEN,mAllGreen
+ invoke AppendMenu,esi,MF_SEPARATOR,0,0
+ invoke AppendMenu,esi,MF_POPUP,edi,mHighlightAll
+ invoke AppendMenu,ebx,MF_POPUP,esi,mHighlight
  invoke AppendMenu,ebx,MF_SEPARATOR,0,0
  invoke AppendMenu,ebx,MF_STRING,IDM_CHECKSUM,mChecksum
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuTools
@@ -1267,6 +1355,7 @@ ShowRaw:
  invoke SetWindowText,[hwndStatus],statusRaw
  invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_CHECKED
  invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_UNCHECKED
+ invoke EnableMenuItem,[hMenuMain],IDM_EXPORT_PDF,MF_BYCOMMAND or MF_GRAYED
  call ApplyRichEditFont
  call ApplyTheme
  invoke SetFocus,[hwndEdit]
@@ -1284,6 +1373,7 @@ ShowGrid:
  invoke SetWindowText,[hwndStatus],statusBuf
  invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_UNCHECKED
  invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_CHECKED
+ invoke EnableMenuItem,[hMenuMain],IDM_EXPORT_PDF,MF_BYCOMMAND or MF_ENABLED
  invoke SetFocus,[hwndGrid]
 .ret:
  ret
@@ -1398,6 +1488,266 @@ ChooseSave:
 .fail:
  xor eax,eax
  ret
+
+ChooseExportPDF:
+ cmp [viewMode],1
+ jne .fail
+ invoke RtlZeroMemory,ofn,sizeof.OPENFILENAME
+ mov [ofn.lStructSize],sizeof.OPENFILENAME
+ mov eax,[hwndMain]
+ mov [ofn.hwndOwner],eax
+ mov [ofn.lpstrFilter],filterPdf
+ mov [ofn.lpstrFile],pdfPath
+ mov [ofn.nMaxFile],260
+ mov [ofn.Flags],OFN_PATHMUSTEXIST or OFN_OVERWRITEPROMPT
+ mov [ofn.lpstrDefExt],pdfExt
+ mov word [pdfPath],0
+ invoke GetSaveFileName,ofn
+ test eax,eax
+ jz .fail
+ call ExportGridPDF
+ ret
+.fail:
+ xor eax,eax
+ ret
+
+ExportGridPDF:
+ cmp [viewMode],1
+ jne .fail
+ call CommitCellEdit
+ invoke CreateDC,pdfDriver,pdfPrinter,0,0
+ test eax,eax
+ jz .fail
+ mov [pdfDC],eax
+ invoke GetDeviceCaps,eax,8
+ mov [pdfPageWidth],eax
+ invoke GetDeviceCaps,[pdfDC],10
+ mov [pdfPageHeight],eax
+ invoke GetDeviceCaps,[pdfDC],88
+ mov [pdfDpiX],eax
+ invoke GetDeviceCaps,[pdfDC],90
+ mov [pdfDpiY],eax
+ mov eax,[pdfDpiX]
+ shr eax,1
+ mov [pdfMarginX],eax
+ mov eax,[pdfDpiY]
+ shr eax,1
+ mov [pdfMarginY],eax
+ invoke MulDiv,9,[pdfDpiY],72
+ neg eax
+ invoke CreateFont,eax,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,DEFAULT_PITCH or FF_SWISS,FONT_SEGOE_FACE
+ mov [pdfFont],eax
+ invoke SelectObject,[pdfDC],eax
+ mov [pdfOldFont],eax
+ invoke CreateSolidBrush,0E8E8E8h
+ mov [pdfHeaderBrush],eax
+ invoke SetBkMode,[pdfDC],1
+ invoke SetTextColor,[pdfDC],000000h
+ invoke MulDiv,18,[pdfDpiY],72
+ mov [pdfRowHeight],eax
+ mov eax,[pdfPageWidth]
+ mov edx,[pdfMarginX]
+ shl edx,1
+ sub eax,edx
+ mov [tmpSize],eax
+ invoke MulDiv,100,[pdfDpiX],72
+ mov ebx,eax
+ mov eax,[tmpSize]
+ xor edx,edx
+ div ebx
+ test eax,eax
+ jnz @f
+ mov eax,1
+@@:
+ cmp eax,[csvCols]
+ jbe @f
+ mov eax,[csvCols]
+ @@:
+ mov [pdfColsPerPage],eax
+ mov eax,[tmpSize]
+ xor edx,edx
+ div [pdfColsPerPage]
+ mov [pdfCellWidth],eax
+ mov eax,[pdfPageHeight]
+ mov edx,[pdfMarginY]
+ shl edx,1
+ sub eax,edx
+ xor edx,edx
+ div [pdfRowHeight]
+ dec eax
+ cmp eax,1
+ jae @f
+ mov eax,1
+ @@:
+ mov [pdfRowsPerPage],eax
+ invoke RtlZeroMemory,pdfDocInfo,20
+ mov dword [pdfDocInfo],20
+ mov dword [pdfDocInfo+4],pdfDocName
+ mov eax,pdfPath
+ mov dword [pdfDocInfo+8],eax
+ invoke StartDoc,[pdfDC],pdfDocInfo
+ test eax,eax
+ jle .cleanup_fail
+ mov [pdfColStart],0
+.colpage:
+ mov [pdfRowStart],0
+.rowpage:
+ invoke StartPage,[pdfDC]
+ test eax,eax
+ jle .abort
+ mov [pdfLocalCol],0
+.header:
+ mov eax,[pdfColStart]
+ add eax,[pdfLocalCol]
+ cmp eax,[csvCols]
+ jae .rows
+ mov [pdfCurCol],eax
+ mov [pdfCurRow],-1
+ mov eax,[pdfMarginY]
+ mov [pdfY],eax
+ call DrawPdfCell
+ inc [pdfLocalCol]
+ mov eax,[pdfLocalCol]
+ cmp eax,[pdfColsPerPage]
+ jb .header
+.rows:
+ xor edi,edi
+.row:
+ cmp edi,[pdfRowsPerPage]
+ jae .endpage
+ mov eax,[pdfRowStart]
+ add eax,edi
+ cmp eax,[csvRows]
+ jae .endpage
+ mov [pdfCurRow],eax
+ mov eax,edi
+ inc eax
+ imul eax,[pdfRowHeight]
+ add eax,[pdfMarginY]
+ mov [pdfY],eax
+ mov [pdfLocalCol],0
+.cell:
+ mov eax,[pdfColStart]
+ add eax,[pdfLocalCol]
+ cmp eax,[csvCols]
+ jae .nextrow
+ mov [pdfCurCol],eax
+ call DrawPdfCell
+ inc [pdfLocalCol]
+ mov eax,[pdfLocalCol]
+ cmp eax,[pdfColsPerPage]
+ jb .cell
+.nextrow:
+ inc edi
+ jmp .row
+.endpage:
+ invoke EndPage,[pdfDC]
+ cmp [csvRows],0
+ je .nextcolpage
+ mov eax,[pdfRowsPerPage]
+ add [pdfRowStart],eax
+ mov eax,[pdfRowStart]
+ cmp eax,[csvRows]
+ jb .rowpage
+.nextcolpage:
+ mov eax,[pdfColsPerPage]
+ add [pdfColStart],eax
+ mov eax,[pdfColStart]
+ cmp eax,[csvCols]
+ jb .colpage
+ invoke EndDoc,[pdfDC]
+ call CleanupPdfObjects
+ mov eax,1
+ ret
+.abort:
+ invoke AbortDoc,[pdfDC]
+.cleanup_fail:
+ call CleanupPdfObjects
+.fail:
+ invoke MessageBox,[hwndMain],pdfFail,pdfTitle,MB_OK or MB_ICONERROR
+ xor eax,eax
+ ret
+
+CleanupPdfObjects:
+ cmp [pdfOldFont],0
+ je @f
+ invoke SelectObject,[pdfDC],[pdfOldFont]
+@@:
+ cmp [pdfFont],0
+ je @f
+ invoke DeleteObject,[pdfFont]
+ mov [pdfFont],0
+@@:
+ cmp [pdfHeaderBrush],0
+ je @f
+ invoke DeleteObject,[pdfHeaderBrush]
+ mov [pdfHeaderBrush],0
+@@:
+ cmp [pdfDC],0
+ je @f
+ invoke DeleteDC,[pdfDC]
+ mov [pdfDC],0
+ @@:
+ mov [pdfOldFont],0
+ ret
+
+proc DrawPdfCell uses ebx esi edi
+ mov eax,[pdfLocalCol]
+ imul eax,[pdfCellWidth]
+ add eax,[pdfMarginX]
+ mov dword [pdfRect],eax
+ mov edx,[pdfY]
+ mov dword [pdfRect+4],edx
+ add eax,[pdfCellWidth]
+ mov dword [pdfRect+8],eax
+ add edx,[pdfRowHeight]
+ mov dword [pdfRect+12],edx
+ cmp [pdfCurRow],-1
+ jne .datarow
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],fieldBuf
+ mov dword [lvcolumn+16],4096
+ invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,[pdfCurCol],lvcolumn
+ invoke FillRect,[pdfDC],pdfRect,[pdfHeaderBrush]
+ jmp .frame
+.datarow:
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov eax,[pdfCurRow]
+ mov dword [lvitem+4],eax
+ mov eax,[pdfCurCol]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,[pdfCurRow],lvitem
+ cmp [gridHighlightPtr],0
+ je .frame
+ mov eax,[pdfCurRow]
+ imul eax,[csvCols]
+ add eax,[pdfCurCol]
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ mov eax,[eax]
+ test eax,eax
+ jz .frame
+ invoke CreateSolidBrush,eax
+ mov [pdfHighlightBrush],eax
+ invoke FillRect,[pdfDC],pdfRect,eax
+ invoke DeleteObject,[pdfHighlightBrush]
+ mov [pdfHighlightBrush],0
+.frame:
+ invoke GetStockObject,4
+ invoke FrameRect,[pdfDC],pdfRect,eax
+ mov eax,[pdfDpiX]
+ mov ecx,48
+ xor edx,edx
+ div ecx
+ add dword [pdfRect],eax
+ sub dword [pdfRect+8],eax
+ invoke DrawText,[pdfDC],fieldBuf,-1,pdfRect,08824h
+ ret
+endp
 
 SaveDocument:
  cmp word [filePath],0
@@ -2001,9 +2351,13 @@ AppendCsvField:
 ShowFind:
  cmp [findTarget],0
  jne .grid
+ cmp [viewMode],0
+ je .dialog
  call ShowRaw
  jmp .dialog
 .grid:
+ cmp [viewMode],1
+ je .dialog
  call ShowGrid
 .dialog:
  cmp [hFindDlg],0
@@ -2046,9 +2400,18 @@ HandleFindMessage:
  test eax,FR_DIALOGTERM
  jz .active
  mov [hFindDlg],0
+ mov [highlightAllMode],0
  ret
 .active:
  mov ebx,eax
+ cmp [highlightAllMode],0
+ je .normal
+ test ebx,FR_FINDNEXT
+ jz .allret
+ call HighlightAllOccurrences
+.allret:
+ ret
+.normal:
  cmp [findTarget],0
  je .raw
  test ebx,FR_FINDNEXT
@@ -2103,6 +2466,86 @@ FindNext:
  mov eax,1
  ret
 
+BeginHighlightAll:
+ mov [highlightColor],eax
+ mov [highlightAllMode],1
+ mov eax,[viewMode]
+ mov [findTarget],eax
+ call ShowFind
+ ret
+
+HighlightAllOccurrences:
+ cmp word [findBuf],0
+ je .ret
+ cmp [findTarget],0
+ jne HighlightAllGrid
+ call HighlightAllRaw
+.ret:
+ ret
+
+HighlightAllRaw:
+ invoke SendMessage,[hwndEdit],EM_GETSEL,savedSelStart,savedSelEnd
+ mov dword [ft_chrg_min],0
+ mov dword [ft_chrg_max],-1
+ mov dword [ft_text],findBuf
+.loop:
+ invoke SendMessage,[hwndEdit],EM_FINDTEXTEXW,FR_DOWN,ft_chrg_min
+ cmp eax,-1
+ je .done
+ invoke SendMessage,[hwndEdit],EM_SETSEL,[ft_res_min],[ft_res_max]
+ call ToggleRawSelectionColor
+ mov eax,[ft_res_max]
+ mov [ft_chrg_min],eax
+ mov dword [ft_chrg_max],-1
+ jmp .loop
+.done:
+ invoke SendMessage,[hwndEdit],EM_SETSEL,[savedSelStart],[savedSelEnd]
+ invoke InvalidateRect,[hwndEdit],0,TRUE
+ ret
+
+HighlightAllGrid:
+ cmp [gridHighlightPtr],0
+ je .ret
+ mov esi,[csvRows]
+ imul esi,[csvCols]
+ xor ebx,ebx
+.loop:
+ cmp ebx,esi
+ jae .done
+ mov eax,ebx
+ xor edx,edx
+ div [csvCols]
+ mov [tmpSize],eax
+ mov [tmpLen],edx
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov eax,[tmpSize]
+ mov dword [lvitem+4],eax
+ mov eax,[tmpLen]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,[tmpSize],lvitem
+ call ContainsTextI
+ test eax,eax
+ jz .next
+ mov eax,ebx
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ mov edx,[highlightColor]
+ cmp [eax],edx
+ jne @f
+ xor edx,edx
+@@:
+ mov [eax],edx
+.next:
+ inc ebx
+ jmp .loop
+.done:
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+.ret:
+ ret
+
 ApplyHighlight:
  mov [highlightColor],eax
  cmp [viewMode],0
@@ -2110,7 +2553,32 @@ ApplyHighlight:
  call HasRawSelection
  test eax,eax
  jz .ret
+ call ToggleRawSelectionColor
+.ret:
+ ret
+
+ToggleRawSelectionColor:
  mov [loading],1
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ invoke SendMessage,[hwndEdit],EM_GETCHARFORMAT,SCF_SELECTION,charFmt
+ mov eax,dword [charFmt+4]
+ test eax,CFM_BACKCOLOR
+ jz .apply
+ mov eax,dword [charFmt+8]
+ test eax,CFE_AUTOBACKCOLOR
+ jnz .apply
+ mov eax,dword [charFmt+96]
+ cmp eax,[highlightColor]
+ jne .apply
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_BACKCOLOR
+ mov dword [charFmt+8],CFE_AUTOBACKCOLOR
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
+ mov [loading],0
+ ret
+.apply:
  invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
  mov dword [charFmt],CHARFORMAT2W_SIZE
  mov dword [charFmt+4],CFM_BACKCOLOR
@@ -2118,7 +2586,6 @@ ApplyHighlight:
  mov dword [charFmt+96],eax
  invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
  mov [loading],0
-.ret:
  ret
 
 HasRawSelection:
@@ -2150,6 +2617,10 @@ ApplyGridHighlight:
  shl eax,2
  add eax,[gridHighlightPtr]
  mov edx,[highlightColor]
+ cmp [eax],edx
+ jne @f
+ xor edx,edx
+@@:
  mov [eax],edx
  invoke RtlZeroMemory,lvitem,60
  mov dword [lvitem+16],LVIS_SELECTED
@@ -2191,6 +2662,14 @@ ShowHighlightContextMenu:
  invoke AppendMenu,edi,MF_STRING,IDM_HORANGE,mOrange
  invoke AppendMenu,edi,MF_STRING,IDM_HYELLOW,mYellow
  invoke AppendMenu,edi,MF_STRING,IDM_HGREEN,mGreen
+ invoke CreatePopupMenu
+ mov [tmpSize],eax
+ invoke AppendMenu,eax,MF_STRING,IDM_HALL_RED,mAllRed
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HALL_ORANGE,mAllOrange
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HALL_YELLOW,mAllYellow
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HALL_GREEN,mAllGreen
+ invoke AppendMenu,edi,MF_SEPARATOR,0,0
+ invoke AppendMenu,edi,MF_POPUP,[tmpSize],mHighlightAll
  invoke AppendMenu,ebx,MF_POPUP,edi,mHighlight
  invoke TrackPopupMenu,ebx,TPM_RETURNCMD or TPM_RIGHTBUTTON,dword [headerHit],dword [headerHit+4],0,[hwndMain],0
  mov esi,eax
@@ -2766,11 +3245,11 @@ section '.rsrc' resource data readable
 
  versioninfo version,4,1,0,0409h,04E4h,\
   'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.3',\
+  'FileVersion','0.1.0.4',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.3'
+  'ProductVersion','0.1.0.4'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\
