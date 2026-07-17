@@ -2,6 +2,11 @@
 
 ## 0.1 alpha - 2026-07-17
 
+- Build 0.1.0.2: dark-mode voorgrondkleur blijft correct na openen en bij Raw CSV.
+- Delimiterkeuze toegevoegd voor komma, puntkomma, tab en een vrij gekozen enkel teken.
+- Horizontaal muiswiel en Shift+wheel toegevoegd voor raw editor en grid.
+- Highlightkleuren hersteld en fonts uit ByteForge toegevoegd.
+- Menu-accesskeys en zichtbare Ctrl-sneltoetsen uitgebreid.
 - Build 0.1.0.1: updatechecker hersteld; de FASM JSON-keyvergelijking gebruikte de verkeerde bytevolgorde.
 - Updatefallback verwijst nu naar de repository zolang er nog geen GitHub Release bestaat.
 - Eerste zelfstandige CSVcoder-release.

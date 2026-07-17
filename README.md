@@ -7,11 +7,13 @@ CSVcoder is een compacte native Windows CSV-viewer/editor in pure FASM. De appli
 ## Functies
 
 - Raw CSV-editor en direct gedecodeerde tabelweergave.
+- Selecteerbare delimiter: komma, puntkomma, tab of één vrij gekozen Unicode-teken.
 - RFC 4180-achtige parser: quoted fields, escaped quotes, komma's en regeleinden binnen quoted fields.
 - Bewerken van tabelcellen via dubbelklik; de raw CSV wordt direct opnieuw opgebouwd.
 - New, Open, Save, Save As en Exit.
 - Find, Replace en selectie-highlights in rood, oranje, geel en groen.
 - Dark mode en Word Wrap.
+- Fontkeuze: Courier New, Segoe UI, Georgia en Consolas.
 - MD5- en SHA-256-checksums van het bestand of de actuele, nog niet opgeslagen editorbuffer.
 - Handmatige updatecheck; geen startup-request en geen telemetry.
 - UTF-8 (met/zonder BOM) en UTF-16LE/BE BOM bij openen; opslaan behoudt het gedetecteerde formaat.
@@ -28,7 +30,9 @@ Standaard wordt `C:\LOOT\FASM\FASM.EXE` gebruikt. Een ander pad kan met `-FasmPa
 
 - `View -> Raw CSV` toont de teksteditor.
 - `View -> Decoded Grid` parseert de actuele editorinhoud en toont kolommen en rijen.
+- `View -> Delimiter` bepaalt welk teken bij parsen én opslaan wordt gebruikt.
 - Dubbelklik een gridcel om deze te wijzigen; Enter commit, Escape annuleert.
+- Horizontaal scrollen werkt met een horizontaal muiswiel of Shift+muiswiel.
 - De eerste CSV-record wordt als kolomkop gebruikt. Ontbrekende of lege koppen krijgen een generieke naam.
 
 CSVcoder is een apart project; er is geen runtime-afhankelijkheid op ByteForge.

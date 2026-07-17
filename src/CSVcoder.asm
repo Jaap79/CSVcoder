@@ -9,6 +9,9 @@ ID_EDIT=100
 ID_GRID=101
 ID_STATUS=102
 ID_CELL=103
+ID_DELIM_EDIT=104
+ID_DELIM_OK=1
+ID_DELIM_CANCEL=2
 IDM_NEW=201
 IDM_OPEN=202
 IDM_SAVE=203
@@ -27,6 +30,14 @@ IDM_WRAP=215
 IDM_CHECKSUM=216
 IDM_UPDATE=217
 IDM_ABOUT=218
+IDM_DELIM_COMMA=219
+IDM_DELIM_SEMICOLON=220
+IDM_DELIM_TAB=221
+IDM_DELIM_CUSTOM=222
+IDM_FONT_DEFAULT=223
+IDM_FONT_SEGOE=224
+IDM_FONT_GEORGIA=225
+IDM_FONT_CONSOLAS=226
 
 ENC_UTF8=1
 ENC_UTF16LE=2
@@ -35,7 +46,11 @@ EM_SETBKGNDCOLOR=1091
 EM_EXLIMITTEXT=1077
 EM_FINDTEXTEXW=1148
 EM_SETCHARFORMAT=1092
+SCF_DEFAULT=0
 SCF_SELECTION=1
+SCF_ALL=4
+CFM_COLOR=40000000h
+CFM_FACE=20000000h
 CFM_BACKCOLOR=04000000h
 CHARFORMAT2W_SIZE=116
 EM_SETTARGETDEVICE=1096
@@ -44,6 +59,12 @@ EM_SETEVENTMASK=1093
 WM_NOTIFY=004Eh
 WM_CONTEXTMENU=007Bh
 WM_SETREDRAW=11
+WM_MOUSEWHEEL=020Ah
+WM_MOUSEHWHEEL=020Eh
+WM_HSCROLL=0114h
+MK_SHIFT=0004h
+SB_LINELEFT=0
+SB_LINERIGHT=1
 GWLP_WNDPROC=-4
 NM_DBLCLK=-3
 
@@ -61,6 +82,7 @@ LVM_GETCOLUMNW=LVM_FIRST+95
 LVM_SETBKCOLOR=LVM_FIRST+1
 LVM_SETTEXTCOLOR=LVM_FIRST+36
 LVM_SETTEXTBKCOLOR=LVM_FIRST+38
+LVM_SCROLL=LVM_FIRST+20
 LVIF_TEXT=1
 LVCF_FMT=1
 LVCF_WIDTH=2
@@ -86,7 +108,15 @@ UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=0
 LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=1
+LOCAL_VER_BUILD=2
+FONT_DEFAULT=0
+FONT_SEGOE=1
+FONT_GEORGIA=2
+FONT_CONSOLAS=3
+DELIM_COMMA=0
+DELIM_SEMICOLON=1
+DELIM_TAB=2
+DELIM_CUSTOM=3
 
 section '.data' data readable writeable
 
@@ -97,6 +127,8 @@ EDIT_CLASS du 'RICHEDIT50W',0
 GRID_CLASS du 'SysListView32',0
 WINEDIT_CLASS du 'EDIT',0
 STATIC_W du 'STATIC',0
+BUTTON_W du 'BUTTON',0
+DELIMITER_CLASS du 'CSVcoderDelimiterClass',0
 MSFTEDIT_DLL du 'Msftedit.dll',0
 findMsgString du 'commdlg_FindReplace',0
 
@@ -106,8 +138,12 @@ hwndEdit dd 0
 hwndGrid dd 0
 hwndStatus dd 0
 hwndCell dd 0
+hwndDelimiter dd 0
+hwndDelimiterEdit dd 0
 hMenuMain dd 0
 hMenuView dd 0
+hMenuDelimiter dd 0
+hMenuFont dd 0
 hDarkBrush dd 0
 hLightBrush dd 0
 hFont dd 0
@@ -115,12 +151,19 @@ hRichEdit dd 0
 hAccel dd 0
 hFindDlg dd 0
 oldCellProc dd 0
+oldEditProc dd 0
+oldGridProc dd 0
 findMsg dd 0
 loading dd 0
 modified dd 0
 darkmode dd 1
+textColor dd 0E8E8E8h
 wordwrap dd 0
 viewMode dd 0
+editorFontChoice dd FONT_DEFAULT
+delimiterMode dd DELIM_COMMA
+delimiterChar dw ','
+align 4
 encoding dd ENC_UTF8
 hadBom dd 0
 cellRow dd -1
@@ -177,30 +220,46 @@ md5Bin rb 16
 shaBin rb 32
 updateBuf rb UPDATE_BUF_SIZE
 remoteVersion rw 32
+delimiterBuf rw 4
+
+FONT_DEFAULT_FACE du 'Courier New',0
+FONT_SEGOE_FACE du 'Segoe UI',0
+FONT_GEORGIA_FACE du 'Georgia',0
+FONT_CONSOLAS_FACE du 'Consolas',0
 
 menuFile du '&File',0
 menuEdit du '&Search',0
 menuView du '&View',0
 menuTools du '&Tools',0
 menuHelp du '&About',0
-mNew du '&New',9,'Ctrl+N',0
-mOpen du '&Open...',9,'Ctrl+O',0
+mNew du '&New File',9,'Ctrl+N',0
+mOpen du '&Open File...',9,'Ctrl+O',0
 mSave du '&Save',9,'Ctrl+S',0
-mSaveAs du 'Save &As...',0
-mExit du 'E&xit',0
+mSaveAs du 'Save &As...',9,'Ctrl+Shift+S',0
+mExit du 'E&xit',9,'Ctrl+Q',0
 mFind du '&Find...',9,'Ctrl+F',0
 mReplace du '&Replace...',9,'Ctrl+H',0
 mHighlight du 'Highlight selection',0
-mRed du '&Red',0
-mOrange du '&Orange',0
-mYellow du '&Yellow',0
-mGreen du '&Green',0
-mRaw du '&Raw CSV',0
+mRed du '&Red',9,'Ctrl+1',0
+mOrange du '&Orange',9,'Ctrl+2',0
+mYellow du '&Yellow',9,'Ctrl+3',0
+mGreen du '&Green',9,'Ctrl+4',0
+mRaw du '&Raw CSV',9,'Ctrl+R',0
 mGrid du '&Decoded Grid',9,'Ctrl+G',0
-mDark du '&Dark Mode',0
-mWrap du '&Word Wrap',0
-mChecksum du '&Checksum...',0
-mUpdate du '&Check for Updates...',0
+mDark du '&Dark Mode',9,'Ctrl+D',0
+mWrap du '&Word Wrap',9,'Ctrl+W',0
+mDelimiter du 'D&elimiter',0
+mDelimComma du '&Comma (,)',0
+mDelimSemicolon du '&Semicolon (;)',0
+mDelimTab du '&Tab',0
+mDelimCustom du '&Custom character...',0
+mFont du '&Font',0
+mFontDefault du '&Default (Courier New)',0
+mFontSegoe du '&Segoe UI',0
+mFontGeorgia du '&Georgia',0
+mFontConsolas du '&Consolas',0
+mChecksum du '&Checksum...',9,'Ctrl+K',0
+mUpdate du '&Check for Updates...',9,'Ctrl+U',0
 mAbout du '&About CSVcoder',0
 
 filterCsv du 'CSV files (*.csv)',0,'*.csv',0,'All files (*.*)',0,'*.*',0,0
@@ -225,12 +284,17 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.1)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.1)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.1)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.2)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.2)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.2)',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
+delimiterTitle du 'Custom delimiter',0
+delimiterPrompt du 'Enter one delimiter character:',0
+delimiterInvalid du 'Enter exactly one character.',0
+buttonOk du '&OK',0
+buttonCancel du '&Cancel',0
 
 accels:
  db FVIRTKEY or FCONTROL,0
@@ -245,7 +309,29 @@ accels:
  dw 'H',IDM_REPLACE
  db FVIRTKEY or FCONTROL,0
  dw 'G',IDM_GRID
-ACCEL_COUNT=6
+ db FVIRTKEY or FCONTROL or FSHIFT,0
+ dw 'S',IDM_SAVEAS
+ db FVIRTKEY or FCONTROL,0
+ dw 'Q',IDM_EXIT
+ db FVIRTKEY or FCONTROL,0
+ dw 'R',IDM_RAW
+ db FVIRTKEY or FCONTROL,0
+ dw 'D',IDM_DARK
+ db FVIRTKEY or FCONTROL,0
+ dw 'W',IDM_WRAP
+ db FVIRTKEY or FCONTROL,0
+ dw 'K',IDM_CHECKSUM
+ db FVIRTKEY or FCONTROL,0
+ dw 'U',IDM_UPDATE
+ db FVIRTKEY or FCONTROL,0
+ dw '1',IDM_HRED
+ db FVIRTKEY or FCONTROL,0
+ dw '2',IDM_HORANGE
+ db FVIRTKEY or FCONTROL,0
+ dw '3',IDM_HYELLOW
+ db FVIRTKEY or FCONTROL,0
+ dw '4',IDM_HGREEN
+ACCEL_COUNT=17
 
 section '.code' code readable executable
 
@@ -274,6 +360,7 @@ start:
  mov [wc.hbrBackground],COLOR_WINDOW+1
  mov [wc.lpszClassName],APP_CLASS
  invoke RegisterClass,wc
+ call RegisterDelimiterClass
  call MakeMenu
  invoke CreateAcceleratorTable,accels,ACCEL_COUNT
  mov [hAccel],eax
@@ -290,6 +377,12 @@ start:
  test eax,eax
  jnz .loop
 .accel:
+ cmp [hwndDelimiter],0
+ je .main_accel
+ invoke IsDialogMessage,[hwndDelimiter],msg
+ test eax,eax
+ jnz .loop
+.main_accel:
  invoke TranslateAccelerator,[hwndMain],[hAccel],msg
  test eax,eax
  jnz .loop
@@ -337,6 +430,8 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke CreateWindowEx,WS_EX_CLIENTEDGE,EDIT_CLASS,0,WS_CHILD or WS_VISIBLE or WS_VSCROLL or WS_HSCROLL or ES_MULTILINE or ES_AUTOVSCROLL or ES_AUTOHSCROLL or ES_NOHIDESEL,0,0,0,0,[hwnd],ID_EDIT,[hInst],0
  mov [hwndEdit],eax
  invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetWindowLong,[hwndEdit],GWLP_WNDPROC,EditProc
+ mov [oldEditProc],eax
  invoke SendMessage,[hwndEdit],EM_EXLIMITTEXT,0,07FFFFFFFh
  invoke SendMessage,[hwndEdit],EM_SETEVENTMASK,0,ENM_CHANGE
  invoke CreateWindowEx,WS_EX_CLIENTEDGE,GRID_CLASS,0,WS_CHILD or LVS_REPORT or LVS_SINGLESEL or LVS_SHOWSELALWAYS,0,0,0,0,[hwnd],ID_GRID,[hInst],0
@@ -346,6 +441,8 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke MessageBox,[hwnd],gridFail,APP_TITLE,MB_OK or MB_ICONERROR
  @@:
  invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetWindowLong,[hwndGrid],GWLP_WNDPROC,GridProc
+ mov [oldGridProc],eax
  invoke SendMessage,[hwndGrid],LVM_SETEXTENDEDLISTVIEWSTYLE,0,LVS_EX_GRIDLINES or LVS_EX_FULLROWSELECT or LVS_EX_DOUBLEBUFFER
  invoke CreateWindowEx,0,STATIC_W,statusRaw,WS_CHILD or WS_VISIBLE or SS_LEFT,0,0,0,0,[hwnd],ID_STATUS,[hInst],0
  mov [hwndStatus],eax
@@ -432,6 +529,22 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .update
  cmp eax,IDM_ABOUT
  je .about
+ cmp eax,IDM_DELIM_COMMA
+ je .delim_comma
+ cmp eax,IDM_DELIM_SEMICOLON
+ je .delim_semicolon
+ cmp eax,IDM_DELIM_TAB
+ je .delim_tab
+ cmp eax,IDM_DELIM_CUSTOM
+ je .delim_custom
+ cmp eax,IDM_FONT_DEFAULT
+ je .font_default
+ cmp eax,IDM_FONT_SEGOE
+ je .font_segoe
+ cmp eax,IDM_FONT_GEORGIA
+ je .font_georgia
+ cmp eax,IDM_FONT_CONSOLAS
+ je .font_consolas
  jmp .retzero
 .new:
  call ConfirmDiscard
@@ -496,6 +609,40 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .about:
  invoke MessageBox,[hwnd],aboutText,APP_TITLE,MB_OK or MB_ICONINFORMATION
  jmp .retzero
+.delim_comma:
+ mov [delimiterMode],DELIM_COMMA
+ mov word [delimiterChar],','
+ call ApplyDelimiterChoice
+ jmp .retzero
+.delim_semicolon:
+ mov [delimiterMode],DELIM_SEMICOLON
+ mov word [delimiterChar],';'
+ call ApplyDelimiterChoice
+ jmp .retzero
+.delim_tab:
+ mov [delimiterMode],DELIM_TAB
+ mov word [delimiterChar],9
+ call ApplyDelimiterChoice
+ jmp .retzero
+.delim_custom:
+ call ShowDelimiterWindow
+ jmp .retzero
+.font_default:
+ mov [editorFontChoice],FONT_DEFAULT
+ call ApplyFontChoice
+ jmp .retzero
+.font_segoe:
+ mov [editorFontChoice],FONT_SEGOE
+ call ApplyFontChoice
+ jmp .retzero
+.font_georgia:
+ mov [editorFontChoice],FONT_GEORGIA
+ call ApplyFontChoice
+ jmp .retzero
+.font_consolas:
+ mov [editorFontChoice],FONT_CONSOLAS
+ call ApplyFontChoice
+ jmp .retzero
 .notify:
  mov esi,[lparam]
  cmp dword [esi+4],ID_GRID
@@ -533,6 +680,140 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .destroy:
  invoke PostQuitMessage,0
 .retzero:
+ xor eax,eax
+ ret
+endp
+
+RegisterDelimiterClass:
+ mov [wc.lpfnWndProc],DelimiterWndProc
+ mov [wc.lpszClassName],DELIMITER_CLASS
+ mov [wc.hbrBackground],COLOR_BTNFACE+1
+ invoke RegisterClass,wc
+ ret
+
+proc EditProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_MOUSEHWHEEL
+ je .hwheel
+ cmp [wmsg],WM_MOUSEWHEEL
+ jne .default
+ mov eax,[wparam]
+ test eax,MK_SHIFT
+ jz .default
+ sar eax,16
+ test eax,eax
+ js .right
+ jmp .left
+.hwheel:
+ mov eax,[wparam]
+ sar eax,16
+ test eax,eax
+ js .left
+.right:
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINERIGHT,0
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINERIGHT,0
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINERIGHT,0
+ xor eax,eax
+ ret
+.left:
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINELEFT,0
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINELEFT,0
+ invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINELEFT,0
+ xor eax,eax
+ ret
+.default:
+ invoke CallWindowProc,[oldEditProc],[hwnd],[wmsg],[wparam],[lparam]
+ ret
+endp
+
+proc GridProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_MOUSEHWHEEL
+ je .hwheel
+ cmp [wmsg],WM_MOUSEWHEEL
+ jne .default
+ mov eax,[wparam]
+ test eax,MK_SHIFT
+ jz .default
+ sar eax,16
+ test eax,eax
+ js .right
+ jmp .left
+.hwheel:
+ mov eax,[wparam]
+ sar eax,16
+ test eax,eax
+ js .left
+.right:
+ invoke SendMessage,[hwnd],LVM_SCROLL,64,0
+ xor eax,eax
+ ret
+.left:
+ invoke SendMessage,[hwnd],LVM_SCROLL,-64,0
+ xor eax,eax
+ ret
+.default:
+ invoke CallWindowProc,[oldGridProc],[hwnd],[wmsg],[wparam],[lparam]
+ ret
+endp
+
+proc DelimiterWndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_CREATE
+ je .create
+ cmp [wmsg],WM_COMMAND
+ je .command
+ cmp [wmsg],WM_CLOSE
+ je .close
+ cmp [wmsg],WM_DESTROY
+ je .destroy
+ invoke DefWindowProc,[hwnd],[wmsg],[wparam],[lparam]
+ ret
+.create:
+ invoke CreateWindowEx,0,STATIC_W,delimiterPrompt,WS_CHILD or WS_VISIBLE,18,16,310,22,[hwnd],0,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,WINEDIT_CLASS,delimiterBuf,WS_CHILD or WS_VISIBLE or ES_AUTOHSCROLL,18,43,310,25,[hwnd],ID_DELIM_EDIT,[hInst],0
+ mov [hwndDelimiterEdit],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,eax,EM_LIMITTEXT,1,0
+ invoke CreateWindowEx,0,BUTTON_W,buttonOk,WS_CHILD or WS_VISIBLE or BS_DEFPUSHBUTTON,168,80,76,26,[hwnd],ID_DELIM_OK,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,BUTTON_W,buttonCancel,WS_CHILD or WS_VISIBLE,252,80,76,26,[hwnd],ID_DELIM_CANCEL,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetFocus,[hwndDelimiterEdit]
+ invoke SendMessage,[hwndDelimiterEdit],EM_SETSEL,0,-1
+ xor eax,eax
+ ret
+.command:
+ mov eax,[wparam]
+ and eax,0FFFFh
+ cmp eax,ID_DELIM_OK
+ je .ok
+ cmp eax,ID_DELIM_CANCEL
+ je .close
+ xor eax,eax
+ ret
+.ok:
+ invoke GetWindowText,[hwndDelimiterEdit],delimiterBuf,3
+ cmp word [delimiterBuf],0
+ je .invalid
+ cmp word [delimiterBuf+2],0
+ jne .invalid
+ mov ax,[delimiterBuf]
+ mov [delimiterChar],ax
+ mov [delimiterMode],DELIM_CUSTOM
+ call ApplyDelimiterChoice
+ jmp .close
+.invalid:
+ invoke MessageBox,[hwnd],delimiterInvalid,delimiterTitle,MB_OK or MB_ICONWARNING
+ xor eax,eax
+ ret
+.close:
+ invoke DestroyWindow,[hwnd]
+ xor eax,eax
+ ret
+.destroy:
+ mov [hwndDelimiter],0
+ mov [hwndDelimiterEdit],0
+ invoke EnableWindow,[hwndMain],TRUE
+ invoke SetForegroundWindow,[hwndMain]
  xor eax,eax
  ret
 endp
@@ -591,6 +872,21 @@ MakeMenu:
  invoke AppendMenu,[hMenuView],MF_SEPARATOR,0,0
  invoke AppendMenu,[hMenuView],MF_STRING,IDM_DARK,mDark
  invoke AppendMenu,[hMenuView],MF_STRING,IDM_WRAP,mWrap
+ invoke AppendMenu,[hMenuView],MF_SEPARATOR,0,0
+ invoke CreatePopupMenu
+ mov [hMenuDelimiter],eax
+ invoke AppendMenu,eax,MF_STRING or MF_CHECKED,IDM_DELIM_COMMA,mDelimComma
+ invoke AppendMenu,[hMenuDelimiter],MF_STRING,IDM_DELIM_SEMICOLON,mDelimSemicolon
+ invoke AppendMenu,[hMenuDelimiter],MF_STRING,IDM_DELIM_TAB,mDelimTab
+ invoke AppendMenu,[hMenuDelimiter],MF_STRING,IDM_DELIM_CUSTOM,mDelimCustom
+ invoke AppendMenu,[hMenuView],MF_POPUP,[hMenuDelimiter],mDelimiter
+ invoke CreatePopupMenu
+ mov [hMenuFont],eax
+ invoke AppendMenu,eax,MF_STRING or MF_CHECKED,IDM_FONT_DEFAULT,mFontDefault
+ invoke AppendMenu,[hMenuFont],MF_STRING,IDM_FONT_SEGOE,mFontSegoe
+ invoke AppendMenu,[hMenuFont],MF_STRING,IDM_FONT_GEORGIA,mFontGeorgia
+ invoke AppendMenu,[hMenuFont],MF_STRING,IDM_FONT_CONSOLAS,mFontConsolas
+ invoke AppendMenu,[hMenuView],MF_POPUP,[hMenuFont],mFont
  invoke AppendMenu,[hMenuMain],MF_POPUP,[hMenuView],menuView
  invoke CreatePopupMenu
  mov ebx,eax
@@ -601,6 +897,130 @@ MakeMenu:
  invoke AppendMenu,ebx,MF_STRING,IDM_UPDATE,mUpdate
  invoke AppendMenu,ebx,MF_STRING,IDM_ABOUT,mAbout
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuHelp
+ ret
+
+ShowDelimiterWindow:
+ cmp [hwndDelimiter],0
+ jne .focus
+ mov ax,[delimiterChar]
+ mov [delimiterBuf],ax
+ mov word [delimiterBuf+2],0
+ invoke EnableWindow,[hwndMain],FALSE
+ invoke CreateWindowEx,WS_EX_DLGMODALFRAME,DELIMITER_CLASS,delimiterTitle,WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,360,150,[hwndMain],0,[hInst],0
+ mov [hwndDelimiter],eax
+.focus:
+ invoke SetForegroundWindow,[hwndDelimiter]
+ ret
+
+ApplyDelimiterChoice:
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_COMMA,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_SEMICOLON,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_TAB,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_CUSTOM,MF_BYCOMMAND or MF_UNCHECKED
+ cmp [delimiterMode],DELIM_SEMICOLON
+ je .semicolon
+ cmp [delimiterMode],DELIM_TAB
+ je .tab
+ cmp [delimiterMode],DELIM_CUSTOM
+ je .custom
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_COMMA,MF_BYCOMMAND or MF_CHECKED
+ jmp .refresh
+.semicolon:
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_SEMICOLON,MF_BYCOMMAND or MF_CHECKED
+ jmp .refresh
+.tab:
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_TAB,MF_BYCOMMAND or MF_CHECKED
+ jmp .refresh
+.custom:
+ invoke CheckMenuItem,[hMenuMain],IDM_DELIM_CUSTOM,MF_BYCOMMAND or MF_CHECKED
+.refresh:
+ cmp [viewMode],0
+ je .ret
+ call ShowGrid
+.ret:
+ ret
+
+CreateSelectedFont:
+ cmp [editorFontChoice],FONT_SEGOE
+ je .segoe
+ cmp [editorFontChoice],FONT_GEORGIA
+ je .georgia
+ cmp [editorFontChoice],FONT_CONSOLAS
+ je .consolas
+ invoke CreateFont,-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,FIXED_PITCH or FF_MODERN,FONT_DEFAULT_FACE
+ ret
+.segoe:
+ invoke CreateFont,-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,DEFAULT_PITCH or FF_DONTCARE,FONT_SEGOE_FACE
+ ret
+.georgia:
+ invoke CreateFont,-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,DEFAULT_PITCH or FF_ROMAN,FONT_GEORGIA_FACE
+ ret
+.consolas:
+ invoke CreateFont,-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,5,FIXED_PITCH or FF_MODERN,FONT_CONSOLAS_FACE
+ ret
+
+ApplyFontChoice:
+ cmp [hFont],0
+ je .create
+ invoke DeleteObject,[hFont]
+.create:
+ call CreateSelectedFont
+ mov [hFont],eax
+ invoke SendMessage,[hwndEdit],WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,[hwndGrid],WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,[hwndStatus],WM_SETFONT,[hFont],TRUE
+ call ApplyRichEditFont
+ call ApplyTheme
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_DEFAULT,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_SEGOE,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_GEORGIA,MF_BYCOMMAND or MF_UNCHECKED
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_CONSOLAS,MF_BYCOMMAND or MF_UNCHECKED
+ cmp [editorFontChoice],FONT_SEGOE
+ je .check_segoe
+ cmp [editorFontChoice],FONT_GEORGIA
+ je .check_georgia
+ cmp [editorFontChoice],FONT_CONSOLAS
+ je .check_consolas
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_DEFAULT,MF_BYCOMMAND or MF_CHECKED
+ ret
+.check_segoe:
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_SEGOE,MF_BYCOMMAND or MF_CHECKED
+ ret
+.check_georgia:
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_GEORGIA,MF_BYCOMMAND or MF_CHECKED
+ ret
+.check_consolas:
+ invoke CheckMenuItem,[hMenuMain],IDM_FONT_CONSOLAS,MF_BYCOMMAND or MF_CHECKED
+ ret
+
+ApplyRichEditFont:
+ push dword [loading]
+ mov [loading],1
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_FACE
+ cmp [editorFontChoice],FONT_SEGOE
+ je .segoe
+ cmp [editorFontChoice],FONT_GEORGIA
+ je .georgia
+ cmp [editorFontChoice],FONT_CONSOLAS
+ je .consolas
+ mov esi,FONT_DEFAULT_FACE
+ jmp .copy
+.segoe:
+ mov esi,FONT_SEGOE_FACE
+ jmp .copy
+.georgia:
+ mov esi,FONT_GEORGIA_FACE
+ jmp .copy
+.consolas:
+ mov esi,FONT_CONSOLAS_FACE
+.copy:
+ mov edi,charFmt+26
+ call StrCopyW
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_DEFAULT,charFmt
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_ALL,charFmt
+ pop dword [loading]
  ret
 
 Layout:
@@ -614,6 +1034,8 @@ Layout:
  ret
 
 ApplyTheme:
+ push dword [loading]
+ mov [loading],1
  cmp [darkmode],0
  je .light
  invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_CHECKED
@@ -622,6 +1044,8 @@ ApplyTheme:
  invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0E8E8E8h
  invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,202020h
  invoke SendMessage,[hwndGrid],LVM_SETTEXTBKCOLOR,0,202020h
+ mov [textColor],0E8E8E8h
+ call ApplyRichEditTextColor
  jmp .refresh
 .light:
  invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_UNCHECKED
@@ -629,8 +1053,22 @@ ApplyTheme:
  invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0
  invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,0FFFFFFh
  invoke SendMessage,[hwndGrid],LVM_SETTEXTBKCOLOR,0,0FFFFFFh
+ mov [textColor],000000h
+ call ApplyRichEditTextColor
 .refresh:
+ pop dword [loading]
  invoke InvalidateRect,[hwndMain],0,TRUE
+ ret
+
+ApplyRichEditTextColor:
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_COLOR
+ mov dword [charFmt+8],0
+ mov eax,[textColor]
+ mov dword [charFmt+20],eax
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_DEFAULT,charFmt
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_ALL,charFmt
  ret
 
 FormatGridStatus:
@@ -657,6 +1095,8 @@ ShowRaw:
  invoke SetWindowText,[hwndStatus],statusRaw
  invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_CHECKED
  invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_UNCHECKED
+ call ApplyRichEditFont
+ call ApplyTheme
  invoke SetFocus,[hwndEdit]
  ret
 
@@ -1140,7 +1580,8 @@ CsvNextField:
 .afterquote:
  cmp esi,[csvEnd]
  jae .finish
- cmp word [esi],','
+ mov ax,[delimiterChar]
+ cmp word [esi],ax
  je .comma
  cmp word [esi],13
  je .cr
@@ -1158,7 +1599,7 @@ CsvNextField:
  cmp esi,[csvEnd]
  jae .finish
  mov ax,[esi]
- cmp ax,','
+ cmp ax,[delimiterChar]
  je .comma
  cmp ax,13
  je .cr
@@ -1297,7 +1738,7 @@ SerializeGrid:
  inc esi
  cmp esi,[csvCols]
  jae .newline
- mov ax,','
+ mov ax,[delimiterChar]
  stosw
  jmp .cell
 .newline:
@@ -1327,7 +1768,7 @@ AppendCsvField:
  mov ax,[esi]
  test ax,ax
  jz .start
- cmp ax,','
+ cmp ax,[delimiterChar]
  je .quote
  cmp ax,'"'
  je .quote
@@ -1454,12 +1895,14 @@ FindNext:
 HighlightSelection:
  push eax
  call ShowRaw
+ mov [loading],1
  invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
  mov dword [charFmt],CHARFORMAT2W_SIZE
  mov dword [charFmt+4],CFM_BACKCOLOR
  pop eax
- mov dword [charFmt+84],eax
+ mov dword [charFmt+96],eax
  invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
+ mov [loading],0
  ret
 
 ShowChecksums:
@@ -1892,11 +2335,11 @@ section '.rsrc' resource data readable
 
  versioninfo version,4,1,0,0409h,04E4h,\
   'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.1',\
+  'FileVersion','0.1.0.2',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.1'
+  'ProductVersion','0.1.0.2'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\
