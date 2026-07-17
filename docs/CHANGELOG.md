@@ -2,6 +2,9 @@
 
 ## 0.1 alpha - 2026-07-17
 
+- Build 0.1.0.3: highlight in Raw CSV en Decoded Grid, inclusief kleurkeuze onder Tools en de rechtermuisknop.
+- Gescheiden zoekfuncties voor Raw CSV en Decoded Grid; grid-search markeert de gevonden cel.
+- Dubbelklikken op een kolomscheiding past de breedte aan de kolomkop aan.
 - Build 0.1.0.2: dark-mode voorgrondkleur blijft correct na openen en bij Raw CSV.
 - Delimiterkeuze toegevoegd voor komma, puntkomma, tab en een vrij gekozen enkel teken.
 - Horizontaal muiswiel en Shift+wheel toegevoegd voor raw editor en grid.

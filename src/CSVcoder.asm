@@ -17,7 +17,7 @@ IDM_OPEN=202
 IDM_SAVE=203
 IDM_SAVEAS=204
 IDM_EXIT=205
-IDM_FIND=206
+IDM_FIND_RAW=206
 IDM_REPLACE=207
 IDM_HRED=208
 IDM_HORANGE=209
@@ -38,6 +38,7 @@ IDM_FONT_DEFAULT=223
 IDM_FONT_SEGOE=224
 IDM_FONT_GEORGIA=225
 IDM_FONT_CONSOLAS=226
+IDM_FIND_GRID=227
 
 ENC_UTF8=1
 ENC_UTF16LE=2
@@ -58,6 +59,7 @@ ENM_CHANGE=1
 EM_SETEVENTMASK=1093
 WM_NOTIFY=004Eh
 WM_CONTEXTMENU=007Bh
+WM_LBUTTONDBLCLK=0203h
 WM_SETREDRAW=11
 WM_MOUSEWHEEL=020Ah
 WM_MOUSEHWHEEL=020Eh
@@ -67,6 +69,16 @@ SB_LINELEFT=0
 SB_LINERIGHT=1
 GWLP_WNDPROC=-4
 NM_DBLCLK=-3
+NM_CLICK=-2
+NM_RCLICK=-5
+NM_CUSTOMDRAW=-12
+
+CDDS_PREPAINT=1
+CDDS_ITEMPREPAINT=10001h
+CDDS_SUBITEM=20000h
+CDRF_NEWFONT=2
+CDRF_NOTIFYITEMDRAW=20h
+CDRF_NOTIFYSUBITEMDRAW=20h
 
 LVM_FIRST=1000h
 LVM_GETITEMCOUNT=LVM_FIRST+4
@@ -83,6 +95,16 @@ LVM_SETBKCOLOR=LVM_FIRST+1
 LVM_SETTEXTCOLOR=LVM_FIRST+36
 LVM_SETTEXTBKCOLOR=LVM_FIRST+38
 LVM_SCROLL=LVM_FIRST+20
+LVM_ENSUREVISIBLE=LVM_FIRST+19
+LVM_GETHEADER=LVM_FIRST+31
+LVM_SETCOLUMNWIDTH=LVM_FIRST+30
+LVM_SETITEMSTATE=LVM_FIRST+43
+LVSCW_AUTOSIZE_USEHEADER=-2
+LVIS_SELECTED=2
+HDM_FIRST=1200h
+HDM_HITTEST=HDM_FIRST+6
+HHT_ONDIVIDER=4
+HHT_ONDIVOPEN=8
 LVIF_TEXT=1
 LVCF_FMT=1
 LVCF_WIDTH=2
@@ -108,7 +130,7 @@ UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=0
 LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=2
+LOCAL_VER_BUILD=3
 FONT_DEFAULT=0
 FONT_SEGOE=1
 FONT_GEORGIA=2
@@ -127,6 +149,7 @@ EDIT_CLASS du 'RICHEDIT50W',0
 GRID_CLASS du 'SysListView32',0
 WINEDIT_CLASS du 'EDIT',0
 STATIC_W du 'STATIC',0
+EMPTY_W du 0
 BUTTON_W du 'BUTTON',0
 DELIMITER_CLASS du 'CSVcoderDelimiterClass',0
 MSFTEDIT_DLL du 'Msftedit.dll',0
@@ -153,6 +176,8 @@ hFindDlg dd 0
 oldCellProc dd 0
 oldEditProc dd 0
 oldGridProc dd 0
+oldHeaderProc dd 0
+hwndHeader dd 0
 findMsg dd 0
 loading dd 0
 modified dd 0
@@ -160,6 +185,7 @@ darkmode dd 1
 textColor dd 0E8E8E8h
 wordwrap dd 0
 viewMode dd 0
+findTarget dd 0
 editorFontChoice dd FONT_DEFAULT
 delimiterMode dd DELIM_COMMA
 delimiterChar dw ','
@@ -171,6 +197,10 @@ cellCol dd -1
 cellCancel dd 0
 csvCols dd 0
 csvRows dd 0
+gridHighlightPtr dd 0
+gridFindRow dd -1
+gridFindCol dd -1
+highlightColor dd 0
 csvPtr dd 0
 csvEnd dd 0
 csvDelim dd 0
@@ -204,6 +234,7 @@ lvitem rb 60
 lvcolumn rb 44
 cellRect rb 16
 charFmt rb CHARFORMAT2W_SIZE
+headerHit rb 16
 
 filePath rw 260
 titleBuf rw 640
@@ -237,8 +268,9 @@ mOpen du '&Open File...',9,'Ctrl+O',0
 mSave du '&Save',9,'Ctrl+S',0
 mSaveAs du 'Save &As...',9,'Ctrl+Shift+S',0
 mExit du 'E&xit',9,'Ctrl+Q',0
-mFind du '&Find...',9,'Ctrl+F',0
-mReplace du '&Replace...',9,'Ctrl+H',0
+mFindRaw du 'Find in &raw file...',9,'Ctrl+F',0
+mFindGrid du 'Find in &grid view...',9,'Ctrl+Shift+F',0
+mReplace du '&Replace in raw file...',9,'Ctrl+H',0
 mHighlight du 'Highlight selection',0
 mRed du '&Red',9,'Ctrl+1',0
 mOrange du '&Orange',9,'Ctrl+2',0
@@ -246,7 +278,7 @@ mYellow du '&Yellow',9,'Ctrl+3',0
 mGreen du '&Green',9,'Ctrl+4',0
 mRaw du '&Raw CSV',9,'Ctrl+R',0
 mGrid du '&Decoded Grid',9,'Ctrl+G',0
-mDark du '&Dark Mode',9,'Ctrl+D',0
+mDark du 'Dark &Mode',9,'Ctrl+D',0
 mWrap du '&Word Wrap',9,'Ctrl+W',0
 mDelimiter du 'D&elimiter',0
 mDelimComma du '&Comma (,)',0
@@ -284,9 +316,9 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.2)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.2)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.2)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.3)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.3)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.3)',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
@@ -304,7 +336,7 @@ accels:
  db FVIRTKEY or FCONTROL,0
  dw 'S',IDM_SAVE
  db FVIRTKEY or FCONTROL,0
- dw 'F',IDM_FIND
+ dw 'F',IDM_FIND_RAW
  db FVIRTKEY or FCONTROL,0
  dw 'H',IDM_REPLACE
  db FVIRTKEY or FCONTROL,0
@@ -331,7 +363,9 @@ accels:
  dw '3',IDM_HYELLOW
  db FVIRTKEY or FCONTROL,0
  dw '4',IDM_HGREEN
-ACCEL_COUNT=17
+ db FVIRTKEY or FCONTROL or FSHIFT,0
+ dw 'F',IDM_FIND_GRID
+ACCEL_COUNT=18
 
 section '.code' code readable executable
 
@@ -444,6 +478,10 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke SetWindowLong,[hwndGrid],GWLP_WNDPROC,GridProc
  mov [oldGridProc],eax
  invoke SendMessage,[hwndGrid],LVM_SETEXTENDEDLISTVIEWSTYLE,0,LVS_EX_GRIDLINES or LVS_EX_FULLROWSELECT or LVS_EX_DOUBLEBUFFER
+ invoke SendMessage,[hwndGrid],LVM_GETHEADER,0,0
+ mov [hwndHeader],eax
+ invoke SetWindowLong,eax,GWLP_WNDPROC,HeaderProc
+ mov [oldHeaderProc],eax
  invoke CreateWindowEx,0,STATIC_W,statusRaw,WS_CHILD or WS_VISIBLE or SS_LEFT,0,0,0,0,[hwnd],ID_STATUS,[hInst],0
  mov [hwndStatus],eax
  invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
@@ -503,8 +541,10 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .saveas
  cmp eax,IDM_EXIT
  je .close
- cmp eax,IDM_FIND
- je .find
+ cmp eax,IDM_FIND_RAW
+ je .findraw
+ cmp eax,IDM_FIND_GRID
+ je .findgrid
  cmp eax,IDM_REPLACE
  je .replace
  cmp eax,IDM_HRED
@@ -564,7 +604,12 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .saveas:
  call ChooseSave
  jmp .retzero
-.find:
+.findraw:
+ mov [findTarget],0
+ call ShowFind
+ jmp .retzero
+.findgrid:
+ mov [findTarget],1
  call ShowFind
  jmp .retzero
 .replace:
@@ -572,19 +617,19 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  jmp .retzero
 .hred:
  mov eax,0000FFh
- call HighlightSelection
+ call ApplyHighlight
  jmp .retzero
 .horange:
  mov eax,0080FFh
- call HighlightSelection
+ call ApplyHighlight
  jmp .retzero
 .hyellow:
  mov eax,00FFFFh
- call HighlightSelection
+ call ApplyHighlight
  jmp .retzero
 .hgreen:
  mov eax,0080FF80h
- call HighlightSelection
+ call ApplyHighlight
  jmp .retzero
 .raw:
  call ShowRaw
@@ -647,18 +692,81 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  mov esi,[lparam]
  cmp dword [esi+4],ID_GRID
  jne .retzero
+ cmp dword [esi+8],NM_CUSTOMDRAW
+ je .customdraw
+ cmp dword [esi+8],NM_CLICK
+ je .remembercell
+ cmp dword [esi+8],NM_RCLICK
+ je .remembercell
  cmp dword [esi+8],NM_DBLCLK
  jne .retzero
+.remembercell:
  mov eax,[esi+12]
  mov [cellRow],eax
  mov eax,[esi+16]
  mov [cellCol],eax
+ cmp dword [esi+8],NM_DBLCLK
+ jne .retzero
  cmp [cellRow],0
  jl .retzero
  cmp [cellCol],0
  jl .retzero
  call BeginCellEdit
  jmp .retzero
+.customdraw:
+ mov eax,[esi+12]
+ cmp eax,CDDS_PREPAINT
+ je .draw_prepaint
+ cmp eax,CDDS_ITEMPREPAINT
+ je .draw_item
+ cmp eax,CDDS_ITEMPREPAINT or CDDS_SUBITEM
+ jne .retzero
+ mov eax,[esi+36]
+ mov edx,[esi+56]
+ cmp eax,[gridFindRow]
+ jne .draw_highlight
+ cmp edx,[gridFindCol]
+ jne .draw_highlight
+ mov dword [esi+48],000000h
+ mov dword [esi+52],00FFD080h
+ mov eax,CDRF_NEWFONT
+ ret
+.draw_highlight:
+ cmp [gridHighlightPtr],0
+ je .draw_normal
+ cmp eax,[csvRows]
+ jae .draw_normal
+ cmp edx,[csvCols]
+ jae .draw_normal
+ imul eax,[csvCols]
+ add eax,edx
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ mov eax,[eax]
+ test eax,eax
+ jz .draw_normal
+ mov dword [esi+48],000000h
+ mov [esi+52],eax
+ mov eax,CDRF_NEWFONT
+ ret
+.draw_normal:
+ cmp [darkmode],0
+ je .draw_normal_light
+ mov dword [esi+48],0E8E8E8h
+ mov dword [esi+52],202020h
+ mov eax,CDRF_NEWFONT
+ ret
+.draw_normal_light:
+ mov dword [esi+48],000000h
+ mov dword [esi+52],0FFFFFFh
+ mov eax,CDRF_NEWFONT
+ ret
+.draw_prepaint:
+ mov eax,CDRF_NOTIFYITEMDRAW
+ ret
+.draw_item:
+ mov eax,CDRF_NOTIFYSUBITEMDRAW
+ ret
 .drop:
  call ConfirmDiscard
  test eax,eax
@@ -692,6 +800,8 @@ RegisterDelimiterClass:
  ret
 
 proc EditProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_CONTEXTMENU
+ je .context
  cmp [wmsg],WM_MOUSEHWHEEL
  je .hwheel
  cmp [wmsg],WM_MOUSEWHEEL
@@ -720,12 +830,19 @@ proc EditProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke SendMessage,[hwnd],WM_HSCROLL,SB_LINELEFT,0
  xor eax,eax
  ret
+.context:
+ mov eax,[lparam]
+ call ShowHighlightContextMenu
+ xor eax,eax
+ ret
 .default:
  invoke CallWindowProc,[oldEditProc],[hwnd],[wmsg],[wparam],[lparam]
  ret
 endp
 
 proc GridProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_CONTEXTMENU
+ je .context
  cmp [wmsg],WM_MOUSEHWHEEL
  je .hwheel
  cmp [wmsg],WM_MOUSEWHEEL
@@ -750,8 +867,55 @@ proc GridProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke SendMessage,[hwnd],LVM_SCROLL,-64,0
  xor eax,eax
  ret
+.context:
+ mov eax,[lparam]
+ call ShowHighlightContextMenu
+ xor eax,eax
+ ret
 .default:
  invoke CallWindowProc,[oldGridProc],[hwnd],[wmsg],[wparam],[lparam]
+ ret
+endp
+
+proc HeaderProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_LBUTTONDBLCLK
+ jne .default
+ mov eax,[lparam]
+ movsx edx,ax
+ mov dword [headerHit],edx
+ sar eax,16
+ mov dword [headerHit+4],eax
+ invoke SendMessage,[hwnd],HDM_HITTEST,0,headerHit
+ test eax,eax
+ js .default
+ mov edx,dword [headerHit+8]
+ test edx,HHT_ONDIVIDER or HHT_ONDIVOPEN
+ jz .default
+ mov edi,dword [headerHit+12]
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,edi,lvcolumn
+ invoke GetDC,[hwnd]
+ mov ebx,eax
+ invoke SelectObject,ebx,[hFont]
+ mov esi,eax
+ invoke lstrlen,headerBuf
+ invoke GetTextExtentPoint32,ebx,headerBuf,eax,headerHit
+ invoke SelectObject,ebx,esi
+ invoke ReleaseDC,[hwnd],ebx
+ mov eax,dword [headerHit]
+ add eax,20
+ cmp eax,28
+ jae @f
+ mov eax,28
+@@:
+ invoke SendMessage,[hwndGrid],LVM_SETCOLUMNWIDTH,edi,eax
+ xor eax,eax
+ ret
+.default:
+ invoke CallWindowProc,[oldHeaderProc],[hwnd],[wmsg],[wparam],[lparam]
  ret
 endp
 
@@ -854,15 +1018,9 @@ MakeMenu:
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuFile
  invoke CreatePopupMenu
  mov ebx,eax
- invoke AppendMenu,ebx,MF_STRING,IDM_FIND,mFind
+ invoke AppendMenu,ebx,MF_STRING,IDM_FIND_RAW,mFindRaw
+ invoke AppendMenu,ebx,MF_STRING,IDM_FIND_GRID,mFindGrid
  invoke AppendMenu,ebx,MF_STRING,IDM_REPLACE,mReplace
- invoke CreatePopupMenu
- mov ecx,eax
- invoke AppendMenu,ecx,MF_STRING,IDM_HRED,mRed
- invoke AppendMenu,ecx,MF_STRING,IDM_HORANGE,mOrange
- invoke AppendMenu,ecx,MF_STRING,IDM_HYELLOW,mYellow
- invoke AppendMenu,ecx,MF_STRING,IDM_HGREEN,mGreen
- invoke AppendMenu,ebx,MF_POPUP,ecx,mHighlight
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuEdit
  invoke CreatePopupMenu
  mov eax,eax
@@ -890,6 +1048,14 @@ MakeMenu:
  invoke AppendMenu,[hMenuMain],MF_POPUP,[hMenuView],menuView
  invoke CreatePopupMenu
  mov ebx,eax
+ invoke CreatePopupMenu
+ mov ecx,eax
+ invoke AppendMenu,ecx,MF_STRING,IDM_HRED,mRed
+ invoke AppendMenu,ecx,MF_STRING,IDM_HORANGE,mOrange
+ invoke AppendMenu,ecx,MF_STRING,IDM_HYELLOW,mYellow
+ invoke AppendMenu,ecx,MF_STRING,IDM_HGREEN,mGreen
+ invoke AppendMenu,ebx,MF_POPUP,ecx,mHighlight
+ invoke AppendMenu,ebx,MF_SEPARATOR,0,0
  invoke AppendMenu,ebx,MF_STRING,IDM_CHECKSUM,mChecksum
  invoke AppendMenu,[hMenuMain],MF_POPUP,ebx,menuTools
  invoke CreatePopupMenu
@@ -1040,7 +1206,7 @@ ApplyTheme:
  je .light
  invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_CHECKED
  invoke SendMessage,[hwndEdit],EM_SETBKGNDCOLOR,0,202020h
- invoke SetWindowTheme,[hwndGrid],0,0
+ invoke SetWindowTheme,[hwndGrid],EMPTY_W,EMPTY_W
  invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0E8E8E8h
  invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,202020h
  invoke SendMessage,[hwndGrid],LVM_SETTEXTBKCOLOR,0,202020h
@@ -1049,6 +1215,7 @@ ApplyTheme:
  jmp .refresh
 .light:
  invoke CheckMenuItem,[hMenuMain],IDM_DARK,MF_BYCOMMAND or MF_UNCHECKED
+ invoke SetWindowTheme,[hwndGrid],EMPTY_W,EMPTY_W
  invoke SendMessage,[hwndEdit],EM_SETBKGNDCOLOR,1,0
  invoke SendMessage,[hwndGrid],LVM_SETTEXTCOLOR,0,0
  invoke SendMessage,[hwndGrid],LVM_SETBKCOLOR,0,0FFFFFFh
@@ -1057,6 +1224,11 @@ ApplyTheme:
  call ApplyRichEditTextColor
 .refresh:
  pop dword [loading]
+ cmp [viewMode],1
+ jne @f
+ invoke ShowWindow,[hwndGrid],SW_HIDE
+ invoke ShowWindow,[hwndGrid],SW_SHOW
+@@:
  invoke InvalidateRect,[hwndMain],0,TRUE
  ret
 
@@ -1401,6 +1573,13 @@ WriteFileDocument:
  ret
 
 ClearGrid:
+ cmp [gridHighlightPtr],0
+ je @f
+ invoke GlobalFree,[gridHighlightPtr]
+ mov [gridHighlightPtr],0
+@@:
+ mov [gridFindRow],-1
+ mov [gridFindCol],-1
  invoke SendMessage,[hwndGrid],LVM_DELETEALLITEMS,0,0
 .cols:
  invoke SendMessage,[hwndGrid],LVM_DELETECOLUMN,0,0
@@ -1539,6 +1718,16 @@ ParseCSVToGrid:
  jne .rowstart
 .done:
  mov [csvRows],ebx
+ mov eax,[csvCols]
+ mul ebx
+ jc .nohighlights
+ shl eax,2
+ jc .nohighlights
+ test eax,eax
+ jz .nohighlights
+ invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
+ mov [gridHighlightPtr],eax
+.nohighlights:
  invoke GlobalFree,[textPtr]
  mov [textPtr],0
  mov eax,1
@@ -1810,6 +1999,13 @@ AppendCsvField:
  ret
 
 ShowFind:
+ cmp [findTarget],0
+ jne .grid
+ call ShowRaw
+ jmp .dialog
+.grid:
+ call ShowGrid
+.dialog:
  cmp [hFindDlg],0
  jne .focus
  invoke RtlZeroMemory,fr,sizeof.FINDREPLACE
@@ -1826,6 +2022,8 @@ ShowFind:
  ret
 
 ShowReplace:
+ mov [findTarget],0
+ call ShowRaw
  cmp [hFindDlg],0
  jne .focus
  invoke RtlZeroMemory,fr,sizeof.FINDREPLACE
@@ -1851,6 +2049,14 @@ HandleFindMessage:
  ret
 .active:
  mov ebx,eax
+ cmp [findTarget],0
+ je .raw
+ test ebx,FR_FINDNEXT
+ jz .gridret
+ call FindNextGrid
+.gridret:
+ ret
+.raw:
  call ShowRaw
  test ebx,FR_REPLACEALL
  jnz .replaceall
@@ -1883,6 +2089,11 @@ FindNext:
  invoke SendMessage,[hwndEdit],EM_FINDTEXTEXW,FR_DOWN,ft_chrg_min
  cmp eax,-1
  jne .found
+ mov dword [ft_chrg_min],0
+ mov dword [ft_chrg_max],-1
+ invoke SendMessage,[hwndEdit],EM_FINDTEXTEXW,FR_DOWN,ft_chrg_min
+ cmp eax,-1
+ jne .found
  invoke MessageBeep,MB_ICONASTERISK
  xor eax,eax
  ret
@@ -1892,17 +2103,237 @@ FindNext:
  mov eax,1
  ret
 
-HighlightSelection:
- push eax
- call ShowRaw
+ApplyHighlight:
+ mov [highlightColor],eax
+ cmp [viewMode],0
+ jne ApplyGridHighlight
+ call HasRawSelection
+ test eax,eax
+ jz .ret
  mov [loading],1
  invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
  mov dword [charFmt],CHARFORMAT2W_SIZE
  mov dword [charFmt+4],CFM_BACKCOLOR
- pop eax
+ mov eax,[highlightColor]
  mov dword [charFmt+96],eax
  invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
  mov [loading],0
+.ret:
+ ret
+
+HasRawSelection:
+ invoke SendMessage,[hwndEdit],EM_GETSEL,ft_chrg_min,ft_chrg_max
+ mov eax,[ft_chrg_max]
+ cmp eax,[ft_chrg_min]
+ jle .no
+ mov eax,1
+ ret
+.no:
+ xor eax,eax
+ ret
+
+ApplyGridHighlight:
+ cmp [gridHighlightPtr],0
+ je .ret
+ mov eax,[cellRow]
+ cmp eax,0
+ jl .ret
+ cmp eax,[csvRows]
+ jae .ret
+ mov edx,[cellCol]
+ cmp edx,0
+ jl .ret
+ cmp edx,[csvCols]
+ jae .ret
+ imul eax,[csvCols]
+ add eax,edx
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ mov edx,[highlightColor]
+ mov [eax],edx
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem+16],LVIS_SELECTED
+ invoke SendMessage,[hwndGrid],LVM_SETITEMSTATE,[cellRow],lvitem
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+.ret:
+ ret
+
+ShowHighlightContextMenu:
+ push eax
+ cmp [viewMode],0
+ jne .grid
+ call HasRawSelection
+ test eax,eax
+ jz .cancel
+ jmp .coords
+.grid:
+ cmp [cellRow],0
+ jl .cancel
+ cmp [cellCol],0
+ jl .cancel
+.coords:
+ pop eax
+ cmp eax,-1
+ jne .frommsg
+ invoke GetCursorPos,headerHit
+ jmp .build
+.frommsg:
+ movsx edx,ax
+ mov dword [headerHit],edx
+ sar eax,16
+ mov dword [headerHit+4],eax
+.build:
+ invoke CreatePopupMenu
+ mov ebx,eax
+ invoke CreatePopupMenu
+ mov edi,eax
+ invoke AppendMenu,edi,MF_STRING,IDM_HRED,mRed
+ invoke AppendMenu,edi,MF_STRING,IDM_HORANGE,mOrange
+ invoke AppendMenu,edi,MF_STRING,IDM_HYELLOW,mYellow
+ invoke AppendMenu,edi,MF_STRING,IDM_HGREEN,mGreen
+ invoke AppendMenu,ebx,MF_POPUP,edi,mHighlight
+ invoke TrackPopupMenu,ebx,TPM_RETURNCMD or TPM_RIGHTBUTTON,dword [headerHit],dword [headerHit+4],0,[hwndMain],0
+ mov esi,eax
+ invoke DestroyMenu,ebx
+ test esi,esi
+ jz .ret
+ invoke SendMessage,[hwndMain],WM_COMMAND,esi,0
+.ret:
+ ret
+.cancel:
+ pop eax
+ ret
+
+FindNextGrid:
+ cmp word [findBuf],0
+ je .notfound
+ mov esi,[csvRows]
+ imul esi,[csvCols]
+ test esi,esi
+ jz .notfound
+ xor ebx,ebx
+ cmp [gridFindRow],0
+ jl .start
+ mov ebx,[gridFindRow]
+ imul ebx,[csvCols]
+ add ebx,[gridFindCol]
+ inc ebx
+ cmp ebx,esi
+ jb .start
+ xor ebx,ebx
+.start:
+ mov edi,esi
+.loop:
+ mov eax,ebx
+ xor edx,edx
+ div [csvCols]
+ mov [tmpSize],eax
+ mov [tmpLen],edx
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov eax,[tmpSize]
+ mov dword [lvitem+4],eax
+ mov eax,[tmpLen]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,[tmpSize],lvitem
+ call ContainsTextI
+ test eax,eax
+ jnz .found
+ inc ebx
+ cmp ebx,esi
+ jb @f
+ xor ebx,ebx
+@@:
+ dec edi
+ jnz .loop
+.notfound:
+ invoke MessageBeep,MB_ICONASTERISK
+ xor eax,eax
+ ret
+.found:
+ mov eax,[tmpSize]
+ mov [gridFindRow],eax
+ mov [cellRow],eax
+ mov eax,[tmpLen]
+ mov [gridFindCol],eax
+ mov [cellCol],eax
+ invoke SendMessage,[hwndGrid],LVM_ENSUREVISIBLE,[gridFindRow],FALSE
+ mov dword [cellRect],LVIR_BOUNDS
+ mov eax,[gridFindCol]
+ mov dword [cellRect+4],eax
+ invoke SendMessage,[hwndGrid],LVM_GETSUBITEMRECT,[gridFindRow],cellRect
+ invoke GetClientRect,[hwndGrid],headerHit
+ mov eax,dword [cellRect]
+ test eax,eax
+ js .scrollleft
+ mov eax,dword [cellRect+8]
+ cmp eax,dword [headerHit+8]
+ jle .visible
+ sub eax,dword [headerHit+8]
+ add eax,12
+ invoke SendMessage,[hwndGrid],LVM_SCROLL,eax,0
+ jmp .visible
+.scrollleft:
+ invoke SendMessage,[hwndGrid],LVM_SCROLL,eax,0
+.visible:
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem+16],LVIS_SELECTED
+ invoke SendMessage,[hwndGrid],LVM_SETITEMSTATE,-1,lvitem
+ invoke SetFocus,[hwndGrid]
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+ mov eax,1
+ ret
+
+ContainsTextI:
+ push ebx
+ push esi
+ push edi
+ cmp word [findBuf],0
+ je .no
+ mov esi,fieldBuf
+.outer:
+ cmp word [esi],0
+ je .no
+ mov edi,esi
+ mov ebx,findBuf
+.inner:
+ mov ax,[ebx]
+ test ax,ax
+ jz .yes
+ mov dx,[edi]
+ test dx,dx
+ jz .next
+ cmp ax,'A'
+ jb @f
+ cmp ax,'Z'
+ ja @f
+ add ax,32
+@@:
+ cmp dx,'A'
+ jb @f
+ cmp dx,'Z'
+ ja @f
+ add dx,32
+@@:
+ cmp ax,dx
+ jne .next
+ add ebx,2
+ add edi,2
+ jmp .inner
+.next:
+ add esi,2
+ jmp .outer
+.yes:
+ mov eax,1
+ jmp .done
+.no:
+ xor eax,eax
+.done:
+ pop edi
+ pop esi
+ pop ebx
  ret
 
 ShowChecksums:
@@ -2335,11 +2766,11 @@ section '.rsrc' resource data readable
 
  versioninfo version,4,1,0,0409h,04E4h,\
   'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.2',\
+  'FileVersion','0.1.0.3',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.2'
+  'ProductVersion','0.1.0.3'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\
