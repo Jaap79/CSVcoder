@@ -1,4 +1,4 @@
-; CSVcoder 0.1 alpha - pure FASM / Win32 Unicode CSV editor
+; CSVcoder 1.0 - pure FASM / Win32 Unicode CSV editor
 format PE GUI 4.0
 entry start
 
@@ -48,6 +48,8 @@ IDM_HCOL_RED=233
 IDM_HCOL_ORANGE=234
 IDM_HCOL_YELLOW=235
 IDM_HCOL_GREEN=236
+IDM_HREMOVE=237
+IDM_HREMOVE_ALL=238
 ID_COLUMN_RULE_EDIT=105
 ID_COLUMN_RULE_OK=1
 ID_COLUMN_RULE_CANCEL=2
@@ -141,10 +143,10 @@ INTERNET_OPEN_TYPE_PRECONFIG=0
 INTERNET_FLAG_RELOAD=80000000h
 INTERNET_FLAG_NO_CACHE_WRITE=04000000h
 UPDATE_BUF_SIZE=4096
-LOCAL_VER_MAJOR=0
-LOCAL_VER_MINOR=1
+LOCAL_VER_MAJOR=1
+LOCAL_VER_MINOR=0
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=5
+LOCAL_VER_BUILD=0
 FONT_DEFAULT=0
 FONT_SEGOE=1
 FONT_GEORGIA=2
@@ -156,9 +158,9 @@ DELIM_CUSTOM=3
 
 section '.data' data readable writeable
 
-APP_CLASS du 'CSVcoder010Class',0
-APP_TITLE du 'CSVcoder 0.1 alpha',0
-VERSION_W du 'CSVcoder 0.1 alpha',0
+APP_CLASS du 'CSVcoder100Class',0
+APP_TITLE du 'CSVcoder 1.0',0
+VERSION_W du 'CSVcoder 1.0',0
 EDIT_CLASS du 'RICHEDIT50W',0
 GRID_CLASS du 'SysListView32',0
 WINEDIT_CLASS du 'EDIT',0
@@ -332,6 +334,8 @@ mColumnRed du '&Red...',0
 mColumnOrange du '&Orange...',0
 mColumnYellow du '&Yellow...',0
 mColumnGreen du '&Green...',0
+mRemoveHighlight du '&Remove highlight',9,'Ctrl+0',0
+mRemoveAllHighlights du 'Remove &all highlights',0
 mRed du '&Red',9,'Ctrl+1',0
 mOrange du '&Orange',9,'Ctrl+2',0
 mYellow du '&Yellow',9,'Ctrl+3',0
@@ -374,7 +378,7 @@ statusRaw du 'Raw CSV',0
 statusGrid du 'Decoded Grid',0
 statusCols du ' columns, ',0
 statusRows du ' rows',0
-aboutText du 'CSVcoder 0.1 alpha',13,10,'Compact native CSV viewer/editor.',13,10,'Pure FASM, Win32, no CRT or bundled libraries.',13,10,13,10,'Security issues and bugs: jaapengel79@proton.me',0
+aboutText du 'CSVcoder 1.0',13,10,'Compact native CSV viewer/editor.',13,10,'Pure FASM, Win32, no CRT or bundled libraries.',13,10,13,10,'Security issues and bugs: jaapengel79@proton.me',0
 checksumTitle du 'Checksum',0
 md5Label du 'MD5: ',0
 shaLabel du 13,10,'SHA-256: ',0
@@ -383,9 +387,9 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.5)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.5)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.5)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 1.0 (1.0.0)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 1.0 (1.0.0)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 1.0 (1.0.0)',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
@@ -435,9 +439,11 @@ accels:
  dw '3',IDM_HYELLOW
  db FVIRTKEY or FCONTROL,0
  dw '4',IDM_HGREEN
+ db FVIRTKEY or FCONTROL,0
+ dw '0',IDM_HREMOVE
  db FVIRTKEY or FCONTROL or FSHIFT,0
  dw 'F',IDM_FIND_GRID
-ACCEL_COUNT=18
+ACCEL_COUNT=19
 
 section '.code' code readable executable
 
@@ -652,6 +658,10 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .hcolyellow
  cmp eax,IDM_HCOL_GREEN
  je .hcolgreen
+ cmp eax,IDM_HREMOVE
+ je .hremove
+ cmp eax,IDM_HREMOVE_ALL
+ je .hremoveall
  cmp eax,IDM_RAW
  je .raw
  cmp eax,IDM_GRID
@@ -762,6 +772,12 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .hcolgreen:
  mov eax,0080FF80h
  call ShowColumnRuleWindow
+ jmp .retzero
+.hremove:
+ call RemoveHighlight
+ jmp .retzero
+.hremoveall:
+ call RemoveAllHighlights
  jmp .retzero
 .raw:
  call ShowRaw
@@ -1300,6 +1316,9 @@ MakeMenu:
  invoke AppendMenu,[tmpSize],MF_STRING or MF_GRAYED,IDM_HCOL_YELLOW,mColumnYellow
  invoke AppendMenu,[tmpSize],MF_STRING or MF_GRAYED,IDM_HCOL_GREEN,mColumnGreen
  invoke AppendMenu,esi,MF_POPUP,[tmpSize],mHighlightColumn
+ invoke AppendMenu,esi,MF_SEPARATOR,0,0
+ invoke AppendMenu,esi,MF_STRING,IDM_HREMOVE,mRemoveHighlight
+ invoke AppendMenu,esi,MF_STRING,IDM_HREMOVE_ALL,mRemoveAllHighlights
  invoke AppendMenu,ebx,MF_POPUP,esi,mHighlight
  invoke AppendMenu,ebx,MF_SEPARATOR,0,0
  invoke AppendMenu,ebx,MF_STRING,IDM_CHECKSUM,mChecksum
@@ -2801,6 +2820,74 @@ ApplyHighlight:
 .ret:
  ret
 
+RemoveHighlight:
+ cmp [viewMode],0
+ jne .grid
+ call HasRawSelection
+ test eax,eax
+ jz .ret
+ mov [loading],1
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_BACKCOLOR
+ mov dword [charFmt+8],CFE_AUTOBACKCOLOR
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
+ mov [loading],0
+ invoke InvalidateRect,[hwndEdit],0,TRUE
+ ret
+.grid:
+ cmp [gridHighlightPtr],0
+ je .ret
+ mov eax,[cellRow]
+ cmp eax,0
+ jl .ret
+ cmp eax,[csvRows]
+ jae .ret
+ mov edx,[cellCol]
+ cmp edx,0
+ jl .ret
+ cmp edx,[csvCols]
+ jae .ret
+ imul eax,[csvCols]
+ add eax,edx
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ mov dword [eax],0
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+.ret:
+ ret
+
+RemoveAllHighlights:
+ cmp [viewMode],0
+ jne .grid
+ invoke SendMessage,[hwndEdit],EM_GETSEL,savedSelStart,savedSelEnd
+ mov [loading],1
+ invoke SendMessage,[hwndEdit],EM_SETSEL,0,-1
+ invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
+ mov dword [charFmt],CHARFORMAT2W_SIZE
+ mov dword [charFmt+4],CFM_BACKCOLOR
+ mov dword [charFmt+8],CFE_AUTOBACKCOLOR
+ invoke SendMessage,[hwndEdit],EM_SETCHARFORMAT,SCF_SELECTION,charFmt
+ mov [loading],0
+ invoke SendMessage,[hwndEdit],EM_SETSEL,[savedSelStart],[savedSelEnd]
+ invoke InvalidateRect,[hwndEdit],0,TRUE
+ ret
+.grid:
+ cmp [gridHighlightPtr],0
+ je .ret
+ mov eax,[csvRows]
+ mul [csvCols]
+ test edx,edx
+ jnz .ret
+ shl eax,2
+ jc .ret
+ invoke RtlZeroMemory,[gridHighlightPtr],eax
+ mov [gridFindRow],-1
+ mov [gridFindCol],-1
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+.ret:
+ ret
+
 ToggleRawSelectionColor:
  mov [loading],1
  invoke RtlZeroMemory,charFmt,CHARFORMAT2W_SIZE
@@ -2924,6 +3011,9 @@ ShowHighlightContextMenu:
  invoke AppendMenu,[tmpSize],MF_STRING,IDM_HCOL_GREEN,mColumnGreen
  invoke AppendMenu,edi,MF_POPUP,[tmpSize],mHighlightColumn
 .track:
+ invoke AppendMenu,edi,MF_SEPARATOR,0,0
+ invoke AppendMenu,edi,MF_STRING,IDM_HREMOVE,mRemoveHighlight
+ invoke AppendMenu,edi,MF_STRING,IDM_HREMOVE_ALL,mRemoveAllHighlights
  invoke AppendMenu,ebx,MF_POPUP,edi,mHighlight
  invoke TrackPopupMenu,ebx,TPM_RETURNCMD or TPM_RIGHTBUTTON,dword [headerHit],dword [headerHit+4],0,[hwndMain],0
  mov esi,eax
@@ -3501,12 +3591,12 @@ section '.rsrc' resource data readable
    align 4
 
  versioninfo version,4,1,0,0409h,04E4h,\
-  'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.5',\
+  'FileDescription','CSVcoder 1.0 - compact native CSV viewer and editor',\
+  'FileVersion','1.0.0.0',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.5'
+  'ProductVersion','1.0'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\

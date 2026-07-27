@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0 - 2026-07-27
+
+- Eerste stabiele publieke release.
+- `Remove highlight` (`Ctrl+0`) toegevoegd voor de geselecteerde Raw-tekst of huidige gridcel.
+- `Remove all highlights` toegevoegd voor alle markeringen in de actieve weergave.
+- Beide verwijderacties staan onder Tools en in het rechtermuisknopmenu en wijzigen nooit de CSV-data.
+- Versie-informatie, updatechecker, documentatie en executable gesynchroniseerd op CSVcoder 1.0.
+
 ## 0.1 alpha - 2026-07-27
 
 - Build 0.1.0.5: kolomgerichte highlightregel toegevoegd voor cellen die een opgegeven waarde niet bevatten, inclusief vier kleuren en contextmenu.
