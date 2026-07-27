@@ -44,6 +44,13 @@ IDM_HALL_ORANGE=229
 IDM_HALL_YELLOW=230
 IDM_HALL_GREEN=231
 IDM_EXPORT_PDF=232
+IDM_HCOL_RED=233
+IDM_HCOL_ORANGE=234
+IDM_HCOL_YELLOW=235
+IDM_HCOL_GREEN=236
+ID_COLUMN_RULE_EDIT=105
+ID_COLUMN_RULE_OK=1
+ID_COLUMN_RULE_CANCEL=2
 
 ENC_UTF8=1
 ENC_UTF16LE=2
@@ -137,7 +144,7 @@ UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=0
 LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
-LOCAL_VER_BUILD=4
+LOCAL_VER_BUILD=5
 FONT_DEFAULT=0
 FONT_SEGOE=1
 FONT_GEORGIA=2
@@ -159,6 +166,7 @@ STATIC_W du 'STATIC',0
 EMPTY_W du 0
 BUTTON_W du 'BUTTON',0
 DELIMITER_CLASS du 'CSVcoderDelimiterClass',0
+COLUMN_RULE_CLASS du 'CSVcoderColumnRuleClass',0
 MSFTEDIT_DLL du 'Msftedit.dll',0
 findMsgString du 'commdlg_FindReplace',0
 
@@ -170,6 +178,8 @@ hwndStatus dd 0
 hwndCell dd 0
 hwndDelimiter dd 0
 hwndDelimiterEdit dd 0
+hwndColumnRule dd 0
+hwndColumnRuleEdit dd 0
 hMenuMain dd 0
 hMenuFile dd 0
 hMenuView dd 0
@@ -210,6 +220,8 @@ gridHighlightPtr dd 0
 gridFindRow dd -1
 gridFindCol dd -1
 highlightColor dd 0
+columnRuleColumn dd -1
+textNeedlePtr dd 0
 savedSelStart dd 0
 savedSelEnd dd 0
 csvPtr dd 0
@@ -288,6 +300,7 @@ shaBin rb 32
 updateBuf rb UPDATE_BUF_SIZE
 remoteVersion rw 32
 delimiterBuf rw 4
+columnRuleBuf rw 256
 
 FONT_DEFAULT_FACE du 'Courier New',0
 FONT_SEGOE_FACE du 'Segoe UI',0
@@ -308,12 +321,17 @@ mExit du 'E&xit',9,'Ctrl+Q',0
 mFindRaw du 'Find in &raw file...',9,'Ctrl+F',0
 mFindGrid du 'Find in &grid view...',9,'Ctrl+Shift+F',0
 mReplace du '&Replace in raw file...',9,'Ctrl+H',0
-mHighlight du 'Highlight selection',0
+mHighlight du '&Highlight',0
 mHighlightAll du 'Highlight all occurrences...',0
+mHighlightColumn du 'Column cells not containing...',0
 mAllRed du '&Red...',0
 mAllOrange du '&Orange...',0
 mAllYellow du '&Yellow...',0
 mAllGreen du '&Green...',0
+mColumnRed du '&Red...',0
+mColumnOrange du '&Orange...',0
+mColumnYellow du '&Yellow...',0
+mColumnGreen du '&Green...',0
 mRed du '&Red',9,'Ctrl+1',0
 mOrange du '&Orange',9,'Ctrl+2',0
 mYellow du '&Yellow',9,'Ctrl+3',0
@@ -365,15 +383,20 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.4)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.4)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.4)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 0.1 alpha (0.1.0.5)',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 0.1 alpha (0.1.0.5)',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 0.1 alpha (0.1.0.5)',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
 delimiterTitle du 'Custom delimiter',0
 delimiterPrompt du 'Enter one delimiter character:',0
 delimiterInvalid du 'Enter exactly one character.',0
+columnRuleTitle du 'Highlight column cells',0
+columnRuleSelected du 'Selected column: ',0
+columnRulePrompt du 'Highlight cells that do not contain:',0
+columnRuleInvalid du 'Enter a value to compare against.',0
+columnRuleGridOnly du 'Select a cell in Decoded Grid first.',0
 buttonOk du '&OK',0
 buttonCancel du '&Cancel',0
 
@@ -444,6 +467,7 @@ start:
  mov [wc.lpszClassName],APP_CLASS
  invoke RegisterClass,wc
  call RegisterDelimiterClass
+ call RegisterColumnRuleClass
  call MakeMenu
  invoke CreateAcceleratorTable,accels,ACCEL_COUNT
  mov [hAccel],eax
@@ -461,8 +485,14 @@ start:
  jnz .loop
 .accel:
  cmp [hwndDelimiter],0
- je .main_accel
+ je .column_rule
  invoke IsDialogMessage,[hwndDelimiter],msg
+ test eax,eax
+ jnz .loop
+.column_rule:
+ cmp [hwndColumnRule],0
+ je .main_accel
+ invoke IsDialogMessage,[hwndColumnRule],msg
  test eax,eax
  jnz .loop
 .main_accel:
@@ -614,6 +644,14 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  je .hallyellow
  cmp eax,IDM_HALL_GREEN
  je .hallgreen
+ cmp eax,IDM_HCOL_RED
+ je .hcolred
+ cmp eax,IDM_HCOL_ORANGE
+ je .hcolorange
+ cmp eax,IDM_HCOL_YELLOW
+ je .hcolyellow
+ cmp eax,IDM_HCOL_GREEN
+ je .hcolgreen
  cmp eax,IDM_RAW
  je .raw
  cmp eax,IDM_GRID
@@ -708,6 +746,22 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .hallgreen:
  mov eax,0080FF80h
  call BeginHighlightAll
+ jmp .retzero
+.hcolred:
+ mov eax,0000FFh
+ call ShowColumnRuleWindow
+ jmp .retzero
+.hcolorange:
+ mov eax,0080FFh
+ call ShowColumnRuleWindow
+ jmp .retzero
+.hcolyellow:
+ mov eax,00FFFFh
+ call ShowColumnRuleWindow
+ jmp .retzero
+.hcolgreen:
+ mov eax,0080FF80h
+ call ShowColumnRuleWindow
  jmp .retzero
 .raw:
  call ShowRaw
@@ -873,6 +927,13 @@ endp
 RegisterDelimiterClass:
  mov [wc.lpfnWndProc],DelimiterWndProc
  mov [wc.lpszClassName],DELIMITER_CLASS
+ mov [wc.hbrBackground],COLOR_BTNFACE+1
+ invoke RegisterClass,wc
+ ret
+
+RegisterColumnRuleClass:
+ mov [wc.lpfnWndProc],ColumnRuleWndProc
+ mov [wc.lpszClassName],COLUMN_RULE_CLASS
  mov [wc.hbrBackground],COLOR_BTNFACE+1
  invoke RegisterClass,wc
  ret
@@ -1060,6 +1121,96 @@ proc DelimiterWndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  ret
 endp
 
+proc ColumnRuleWndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_CREATE
+ je .create
+ cmp [wmsg],WM_COMMAND
+ je .command
+ cmp [wmsg],WM_CTLCOLOREDIT
+ je .color
+ cmp [wmsg],WM_CTLCOLORSTATIC
+ je .color
+ cmp [wmsg],WM_ERASEBKGND
+ je .erase
+ cmp [wmsg],WM_CLOSE
+ je .close
+ cmp [wmsg],WM_DESTROY
+ je .destroy
+ invoke DefWindowProc,[hwnd],[wmsg],[wparam],[lparam]
+ ret
+.create:
+ invoke CreateWindowEx,0,STATIC_W,statusBuf,WS_CHILD or WS_VISIBLE,18,16,350,22,[hwnd],0,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,STATIC_W,columnRulePrompt,WS_CHILD or WS_VISIBLE,18,45,350,22,[hwnd],0,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,WINEDIT_CLASS,columnRuleBuf,WS_CHILD or WS_VISIBLE or ES_AUTOHSCROLL,18,70,350,25,[hwnd],ID_COLUMN_RULE_EDIT,[hInst],0
+ mov [hwndColumnRuleEdit],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,eax,EM_LIMITTEXT,255,0
+ invoke CreateWindowEx,0,BUTTON_W,buttonOk,WS_CHILD or WS_VISIBLE or BS_DEFPUSHBUTTON,208,110,76,26,[hwnd],ID_COLUMN_RULE_OK,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,BUTTON_W,buttonCancel,WS_CHILD or WS_VISIBLE,292,110,76,26,[hwnd],ID_COLUMN_RULE_CANCEL,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetFocus,[hwndColumnRuleEdit]
+ invoke SendMessage,[hwndColumnRuleEdit],EM_SETSEL,0,-1
+ xor eax,eax
+ ret
+.command:
+ mov eax,[wparam]
+ and eax,0FFFFh
+ cmp eax,ID_COLUMN_RULE_OK
+ je .ok
+ cmp eax,ID_COLUMN_RULE_CANCEL
+ je .close
+ xor eax,eax
+ ret
+.ok:
+ invoke GetWindowText,[hwndColumnRuleEdit],columnRuleBuf,256
+ cmp word [columnRuleBuf],0
+ je .invalid
+ call ApplyColumnRuleHighlight
+ jmp .close
+.invalid:
+ invoke MessageBox,[hwnd],columnRuleInvalid,columnRuleTitle,MB_OK or MB_ICONWARNING
+ xor eax,eax
+ ret
+.color:
+ cmp [darkmode],0
+ je .lightcolor
+ invoke SetTextColor,[wparam],0E8E8E8h
+ invoke SetBkColor,[wparam],202020h
+ mov eax,[hDarkBrush]
+ ret
+.lightcolor:
+ invoke SetTextColor,[wparam],0
+ invoke SetBkColor,[wparam],0FFFFFFh
+ mov eax,[hLightBrush]
+ ret
+.erase:
+ invoke GetClientRect,[hwnd],cellRect
+ cmp [darkmode],0
+ je @f
+ mov eax,[hDarkBrush]
+ jmp .fillerase
+@@:
+ mov eax,[hLightBrush]
+.fillerase:
+ invoke FillRect,[wparam],cellRect,eax
+ mov eax,1
+ ret
+.close:
+ invoke DestroyWindow,[hwnd]
+ xor eax,eax
+ ret
+.destroy:
+ mov [hwndColumnRule],0
+ mov [hwndColumnRuleEdit],0
+ invoke EnableWindow,[hwndMain],TRUE
+ invoke SetForegroundWindow,[hwndMain]
+ xor eax,eax
+ ret
+endp
+
 proc CellProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  cmp [wmsg],WM_KEYDOWN
  jne .default
@@ -1142,6 +1293,13 @@ MakeMenu:
  invoke AppendMenu,edi,MF_STRING,IDM_HALL_GREEN,mAllGreen
  invoke AppendMenu,esi,MF_SEPARATOR,0,0
  invoke AppendMenu,esi,MF_POPUP,edi,mHighlightAll
+ invoke CreatePopupMenu
+ mov [tmpSize],eax
+ invoke AppendMenu,eax,MF_STRING or MF_GRAYED,IDM_HCOL_RED,mColumnRed
+ invoke AppendMenu,[tmpSize],MF_STRING or MF_GRAYED,IDM_HCOL_ORANGE,mColumnOrange
+ invoke AppendMenu,[tmpSize],MF_STRING or MF_GRAYED,IDM_HCOL_YELLOW,mColumnYellow
+ invoke AppendMenu,[tmpSize],MF_STRING or MF_GRAYED,IDM_HCOL_GREEN,mColumnGreen
+ invoke AppendMenu,esi,MF_POPUP,[tmpSize],mHighlightColumn
  invoke AppendMenu,ebx,MF_POPUP,esi,mHighlight
  invoke AppendMenu,ebx,MF_SEPARATOR,0,0
  invoke AppendMenu,ebx,MF_STRING,IDM_CHECKSUM,mChecksum
@@ -1164,6 +1322,38 @@ ShowDelimiterWindow:
  mov [hwndDelimiter],eax
 .focus:
  invoke SetForegroundWindow,[hwndDelimiter]
+ ret
+
+ShowColumnRuleWindow:
+ mov [highlightColor],eax
+ cmp [viewMode],1
+ jne .invalid
+ mov eax,[cellCol]
+ cmp eax,0
+ jl .invalid
+ cmp eax,[csvCols]
+ jae .invalid
+ mov [columnRuleColumn],eax
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,[columnRuleColumn],lvcolumn
+ mov edi,statusBuf
+ mov esi,columnRuleSelected
+ call StrCopyW
+ mov esi,headerBuf
+ call StrCatW
+ cmp [hwndColumnRule],0
+ jne .focus
+ invoke EnableWindow,[hwndMain],FALSE
+ invoke CreateWindowEx,WS_EX_DLGMODALFRAME,COLUMN_RULE_CLASS,columnRuleTitle,WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,400,185,[hwndMain],0,[hInst],0
+ mov [hwndColumnRule],eax
+.focus:
+ invoke SetForegroundWindow,[hwndColumnRule]
+ ret
+.invalid:
+ invoke MessageBox,[hwndMain],columnRuleGridOnly,columnRuleTitle,MB_OK or MB_ICONWARNING
  ret
 
 ApplyDelimiterChoice:
@@ -1356,6 +1546,10 @@ ShowRaw:
  invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_CHECKED
  invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_UNCHECKED
  invoke EnableMenuItem,[hMenuMain],IDM_EXPORT_PDF,MF_BYCOMMAND or MF_GRAYED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_RED,MF_BYCOMMAND or MF_GRAYED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_ORANGE,MF_BYCOMMAND or MF_GRAYED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_YELLOW,MF_BYCOMMAND or MF_GRAYED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_GREEN,MF_BYCOMMAND or MF_GRAYED
  call ApplyRichEditFont
  call ApplyTheme
  invoke SetFocus,[hwndEdit]
@@ -1374,6 +1568,10 @@ ShowGrid:
  invoke CheckMenuItem,[hMenuMain],IDM_RAW,MF_BYCOMMAND or MF_UNCHECKED
  invoke CheckMenuItem,[hMenuMain],IDM_GRID,MF_BYCOMMAND or MF_CHECKED
  invoke EnableMenuItem,[hMenuMain],IDM_EXPORT_PDF,MF_BYCOMMAND or MF_ENABLED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_RED,MF_BYCOMMAND or MF_ENABLED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_ORANGE,MF_BYCOMMAND or MF_ENABLED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_YELLOW,MF_BYCOMMAND or MF_ENABLED
+ invoke EnableMenuItem,[hMenuMain],IDM_HCOL_GREEN,MF_BYCOMMAND or MF_ENABLED
  invoke SetFocus,[hwndGrid]
 .ret:
  ret
@@ -2546,6 +2744,52 @@ HighlightAllGrid:
 .ret:
  ret
 
+ApplyColumnRuleHighlight:
+ cmp [gridHighlightPtr],0
+ je .ret
+ mov eax,[columnRuleColumn]
+ cmp eax,0
+ jl .ret
+ cmp eax,[csvCols]
+ jae .ret
+ xor ebx,ebx
+.loop:
+ cmp ebx,[csvRows]
+ jae .done
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],ebx
+ mov eax,[columnRuleColumn]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,ebx,lvitem
+ mov dword [textNeedlePtr],columnRuleBuf
+ call ContainsConfiguredTextI
+ mov edx,eax
+ mov eax,ebx
+ imul eax,[csvCols]
+ add eax,[columnRuleColumn]
+ shl eax,2
+ add eax,[gridHighlightPtr]
+ test edx,edx
+ jz .mark
+ mov edx,[highlightColor]
+ cmp [eax],edx
+ jne .next
+ mov dword [eax],0
+ jmp .next
+.mark:
+ mov edx,[highlightColor]
+ mov [eax],edx
+.next:
+ inc ebx
+ jmp .loop
+.done:
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+.ret:
+ ret
+
 ApplyHighlight:
  mov [highlightColor],eax
  cmp [viewMode],0
@@ -2670,6 +2914,16 @@ ShowHighlightContextMenu:
  invoke AppendMenu,[tmpSize],MF_STRING,IDM_HALL_GREEN,mAllGreen
  invoke AppendMenu,edi,MF_SEPARATOR,0,0
  invoke AppendMenu,edi,MF_POPUP,[tmpSize],mHighlightAll
+ cmp [viewMode],1
+ jne .track
+ invoke CreatePopupMenu
+ mov [tmpSize],eax
+ invoke AppendMenu,eax,MF_STRING,IDM_HCOL_RED,mColumnRed
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HCOL_ORANGE,mColumnOrange
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HCOL_YELLOW,mColumnYellow
+ invoke AppendMenu,[tmpSize],MF_STRING,IDM_HCOL_GREEN,mColumnGreen
+ invoke AppendMenu,edi,MF_POPUP,[tmpSize],mHighlightColumn
+.track:
  invoke AppendMenu,ebx,MF_POPUP,edi,mHighlight
  invoke TrackPopupMenu,ebx,TPM_RETURNCMD or TPM_RIGHTBUTTON,dword [headerHit],dword [headerHit+4],0,[hwndMain],0
  mov esi,eax
@@ -2766,17 +3020,20 @@ FindNextGrid:
  ret
 
 ContainsTextI:
+ mov dword [textNeedlePtr],findBuf
+ContainsConfiguredTextI:
  push ebx
  push esi
  push edi
- cmp word [findBuf],0
+ mov ebx,[textNeedlePtr]
+ cmp word [ebx],0
  je .no
  mov esi,fieldBuf
 .outer:
  cmp word [esi],0
  je .no
  mov edi,esi
- mov ebx,findBuf
+ mov ebx,[textNeedlePtr]
 .inner:
  mov ax,[ebx]
  test ax,ax
@@ -3245,11 +3502,11 @@ section '.rsrc' resource data readable
 
  versioninfo version,4,1,0,0409h,04E4h,\
   'FileDescription','CSVcoder 0.1 alpha - compact native CSV viewer and editor',\
-  'FileVersion','0.1.0.4',\
+  'FileVersion','0.1.0.5',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','0.1.0.4'
+  'ProductVersion','0.1.0.5'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\

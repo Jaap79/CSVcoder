@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1 alpha - 2026-07-27
+
+- Build 0.1.0.5: kolomgerichte highlightregel toegevoegd voor cellen die een opgegeven waarde niet bevatten, inclusief vier kleuren en contextmenu.
+- De kolomvergelijking is niet hoofdlettergevoelig en werkt in light en dark mode.
+
 ## 0.1 alpha - 2026-07-17
 
 - Build 0.1.0.4: dezelfde highlightkleur opnieuw kiezen verwijdert de kleur zonder gegevens te wijzigen.
