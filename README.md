@@ -2,7 +2,7 @@
 
 CSVcoder is een compacte native Windows CSV-viewer/editor in pure FASM. De applicatie gebruikt alleen Win32-systeem-DLL's en levert één zelfstandige executable op.
 
-> Huidige versie: **CSVcoder 1.0** — eerste stabiele publieke release.
+> Huidige versie: **CSVcoder 1.1.0**.
 
 Download de portable executable via [GitHub Releases](https://github.com/Jaap79/CSVcoder/releases/latest). Installatie is niet nodig.
 
@@ -12,6 +12,8 @@ Download de portable executable via [GitHub Releases](https://github.com/Jaap79/
 - Selecteerbare delimiter: komma, puntkomma, tab of één vrij gekozen Unicode-teken.
 - RFC 4180-achtige parser: quoted fields, escaped quotes, komma's en regeleinden binnen quoted fields.
 - Bewerken van tabelcellen via dubbelklik; de raw CSV wordt direct opnieuw opgebouwd.
+- Exact, niet-hoofdlettergevoelig filteren op iedere kolom door op de kolomkop te klikken; bestaande highlights blijven aan de oorspronkelijke records gekoppeld.
+- Dubbelklikken op een kolomscheiding past de breedte aan de langste waarde in de volledige kolom aan.
 - New, Open, Save, Save As en Exit.
 - Afzonderlijk zoeken in Raw CSV of Decoded Grid; grid-search wijst de gevonden cel aan.
 - Replace in raw CSV en highlights in rood, oranje, geel en groen via Tools of rechtermuisknop; dezelfde kleur opnieuw kiezen verwijdert alleen de markering.
@@ -45,7 +47,8 @@ Standaard wordt `C:\LOOT\FASM\FASM.EXE` gebruikt. Een ander pad kan met `-FasmPa
 - `View -> Decoded Grid` parseert de actuele editorinhoud en toont kolommen en rijen.
 - `View -> Delimiter` bepaalt welk teken bij parsen én opslaan wordt gebruikt.
 - Dubbelklik een gridcel om deze te wijzigen; Enter commit, Escape annuleert.
-- Dubbelklik een kolomscheiding om de breedte aan de kolomkop aan te passen.
+- Klik een kolomkop om één actief exact-waardefilter in te stellen of te verwijderen. De statusbalk toont de filterwaarde en het aantal zichtbare rijen.
+- Dubbelklik een kolomscheiding om de breedte aan de langste waarde in de volledige kolom aan te passen, ook wanneer een filter actief is.
 - Horizontaal scrollen werkt met een horizontaal muiswiel of Shift+muiswiel.
 - Selecteer of rechtsklik een gridcel en kies `Tools -> Highlight -> Column cells not containing...`; de vergelijking is niet hoofdlettergevoelig.
 - `Ctrl+0` verwijdert de markering van de geselecteerde Raw-tekst of huidige gridcel.

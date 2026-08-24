@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-08-19
+
+- Klikken op iedere kolomkop opent een exact-waardefilter voor die kolom.
+- De grid toont alleen overeenkomende rijen; de kolomkop en statusbalk maken het actieve filter zichtbaar.
+- Filtervergelijking is niet hoofdlettergevoelig en één filter is tegelijk actief.
+- Bestaande highlights blijven gekoppeld aan de oorspronkelijke records bij toepassen en verwijderen van een filter.
+- Celbewerkingen en PDF-export gebruiken de juiste bronrijen wanneer een filter actief is.
+- Dubbelklikken op een kolomscheiding past de breedte voortaan aan de langste waarde in de volledige kolom aan.
+- Filterdialoog en gefilterde grid gecontroleerd in light en dark mode.
+
 ## 1.0 - 2026-07-27
 
 - Eerste stabiele publieke release.

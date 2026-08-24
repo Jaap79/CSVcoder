@@ -1,4 +1,4 @@
-; CSVcoder 1.0 - pure FASM / Win32 Unicode CSV editor
+; CSVcoder 1.1.0 - pure FASM / Win32 Unicode CSV editor
 format PE GUI 4.0
 entry start
 
@@ -53,6 +53,10 @@ IDM_HREMOVE_ALL=238
 ID_COLUMN_RULE_EDIT=105
 ID_COLUMN_RULE_OK=1
 ID_COLUMN_RULE_CANCEL=2
+ID_FILTER_EDIT=106
+ID_FILTER_OK=1
+ID_FILTER_CLEAR=3
+ID_FILTER_CANCEL=2
 
 ENC_UTF8=1
 ENC_UTF16LE=2
@@ -76,6 +80,7 @@ EM_SETEVENTMASK=1093
 WM_NOTIFY=004Eh
 WM_CONTEXTMENU=007Bh
 WM_LBUTTONDBLCLK=0203h
+WM_LBUTTONUP=0202h
 WM_SETREDRAW=11
 WM_MOUSEWHEEL=020Ah
 WM_MOUSEHWHEEL=020Eh
@@ -88,6 +93,7 @@ NM_DBLCLK=-3
 NM_CLICK=-2
 NM_RCLICK=-5
 NM_CUSTOMDRAW=-12
+HDN_ITEMCLICKW=-322
 
 CDDS_PREPAINT=1
 CDDS_ITEMPREPAINT=10001h
@@ -101,7 +107,10 @@ LVM_GETITEMCOUNT=LVM_FIRST+4
 LVM_DELETEALLITEMS=LVM_FIRST+9
 LVM_DELETECOLUMN=LVM_FIRST+28
 LVM_INSERTITEMW=LVM_FIRST+77
+LVM_GETITEMW=LVM_FIRST+75
+LVM_SETITEMW=LVM_FIRST+76
 LVM_INSERTCOLUMNW=LVM_FIRST+97
+LVM_SETCOLUMNW=LVM_FIRST+96
 LVM_GETITEMTEXTW=LVM_FIRST+115
 LVM_SETITEMTEXTW=LVM_FIRST+116
 LVM_SETEXTENDEDLISTVIEWSTYLE=LVM_FIRST+54
@@ -114,14 +123,16 @@ LVM_SCROLL=LVM_FIRST+20
 LVM_ENSUREVISIBLE=LVM_FIRST+19
 LVM_GETHEADER=LVM_FIRST+31
 LVM_SETCOLUMNWIDTH=LVM_FIRST+30
+LVM_GETCOLUMNWIDTH=LVM_FIRST+29
 LVM_SETITEMSTATE=LVM_FIRST+43
-LVSCW_AUTOSIZE_USEHEADER=-2
+LVSCW_AUTOSIZE=-1
 LVIS_SELECTED=2
 HDM_FIRST=1200h
 HDM_HITTEST=HDM_FIRST+6
 HHT_ONDIVIDER=4
 HHT_ONDIVOPEN=8
 LVIF_TEXT=1
+LVIF_PARAM=4
 LVCF_FMT=1
 LVCF_WIDTH=2
 LVCF_TEXT=4
@@ -144,7 +155,7 @@ INTERNET_FLAG_RELOAD=80000000h
 INTERNET_FLAG_NO_CACHE_WRITE=04000000h
 UPDATE_BUF_SIZE=4096
 LOCAL_VER_MAJOR=1
-LOCAL_VER_MINOR=0
+LOCAL_VER_MINOR=1
 LOCAL_VER_PATCH=0
 LOCAL_VER_BUILD=0
 FONT_DEFAULT=0
@@ -158,9 +169,9 @@ DELIM_CUSTOM=3
 
 section '.data' data readable writeable
 
-APP_CLASS du 'CSVcoder100Class',0
-APP_TITLE du 'CSVcoder 1.0',0
-VERSION_W du 'CSVcoder 1.0',0
+APP_CLASS du 'CSVcoder110Class',0
+APP_TITLE du 'CSVcoder 1.1.0',0
+VERSION_W du 'CSVcoder 1.1.0',0
 EDIT_CLASS du 'RICHEDIT50W',0
 GRID_CLASS du 'SysListView32',0
 WINEDIT_CLASS du 'EDIT',0
@@ -169,6 +180,7 @@ EMPTY_W du 0
 BUTTON_W du 'BUTTON',0
 DELIMITER_CLASS du 'CSVcoderDelimiterClass',0
 COLUMN_RULE_CLASS du 'CSVcoderColumnRuleClass',0
+FILTER_CLASS du 'CSVcoderFilterClass',0
 MSFTEDIT_DLL du 'Msftedit.dll',0
 findMsgString du 'commdlg_FindReplace',0
 
@@ -176,12 +188,15 @@ hInst dd 0
 hwndMain dd 0
 hwndEdit dd 0
 hwndGrid dd 0
+hwndData dd 0
 hwndStatus dd 0
 hwndCell dd 0
 hwndDelimiter dd 0
 hwndDelimiterEdit dd 0
 hwndColumnRule dd 0
 hwndColumnRuleEdit dd 0
+hwndFilter dd 0
+hwndFilterEdit dd 0
 hMenuMain dd 0
 hMenuFile dd 0
 hMenuView dd 0
@@ -223,6 +238,9 @@ gridFindRow dd -1
 gridFindCol dd -1
 highlightColor dd 0
 columnRuleColumn dd -1
+filterColumn dd -1
+filterDialogColumn dd -1
+sourceRowTemp dd -1
 textNeedlePtr dd 0
 savedSelStart dd 0
 savedSelEnd dd 0
@@ -267,6 +285,7 @@ pdfCurCol dd 0
 pdfLocalCol dd 0
 pdfY dd 0
 pdfBgColor dd 0
+pdfTotalRows dd 0
 
 wc WNDCLASS
 msg MSG
@@ -303,6 +322,7 @@ updateBuf rb UPDATE_BUF_SIZE
 remoteVersion rw 32
 delimiterBuf rw 4
 columnRuleBuf rw 256
+filterBuf rw 256
 
 FONT_DEFAULT_FACE du 'Courier New',0
 FONT_SEGOE_FACE du 'Segoe UI',0
@@ -378,7 +398,7 @@ statusRaw du 'Raw CSV',0
 statusGrid du 'Decoded Grid',0
 statusCols du ' columns, ',0
 statusRows du ' rows',0
-aboutText du 'CSVcoder 1.0',13,10,'Compact native CSV viewer/editor.',13,10,'Pure FASM, Win32, no CRT or bundled libraries.',13,10,13,10,'Security issues and bugs: jaapengel79@proton.me',0
+aboutText du 'CSVcoder 1.1.0',13,10,'Compact native CSV viewer/editor.',13,10,'Pure FASM, Win32, no CRT or bundled libraries.',13,10,13,10,'Security issues and bugs: jaapengel79@proton.me',0
 checksumTitle du 'Checksum',0
 md5Label du 'MD5: ',0
 shaLabel du 13,10,'SHA-256: ',0
@@ -387,9 +407,9 @@ sourceBuffer du 13,10,13,10,'Source: current unsaved editor buffer as UTF-8',0
 updateTitle du 'Check for Updates',0
 updateAgent du 'CSVcoder update check',0
 updateUrl du 'https://raw.githubusercontent.com/Jaap79/CSVcoder/main/version.json',0
-updateCurrent du 'CSVcoder 1.0 (1.0.0)',0
-updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 1.0 (1.0.0)',0
-updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 1.0 (1.0.0)',13,10,'Latest: ',0
+updateCurrent du 'CSVcoder 1.1.0',0
+updateLatest du 'CSVcoder is up to date.',13,10,13,10,'Current: 1.1.0',0
+updateAvailable du 'A newer CSVcoder version is available.',13,10,13,10,'Current: 1.1.0',13,10,'Latest: ',0
 updateDownload du 13,10,13,10,'Download: https://github.com/Jaap79/CSVcoder',0
 updateFail du 'Could not check for updates.',13,10,'https://github.com/Jaap79/CSVcoder',0
 columnTxt du 'Column ',0
@@ -401,6 +421,15 @@ columnRuleSelected du 'Selected column: ',0
 columnRulePrompt du 'Highlight cells that do not contain:',0
 columnRuleInvalid du 'Enter a value to compare against.',0
 columnRuleGridOnly du 'Select a cell in Decoded Grid first.',0
+filterTitle du 'Filter column',0
+filterSelected du 'Selected column: ',0
+filterPrompt du 'Show only rows where this column equals:',0
+filterInvalid du 'Enter a value to filter on.',0
+filterClear du '&Clear filter',0
+filterActive du ' | Filter: ',0
+filterEquals du ' = ',0
+filterRowsOf du ' of ',0
+filterMarker du ' [filter]',0
 buttonOk du '&OK',0
 buttonCancel du '&Cancel',0
 
@@ -474,6 +503,7 @@ start:
  invoke RegisterClass,wc
  call RegisterDelimiterClass
  call RegisterColumnRuleClass
+ call RegisterFilterClass
  call MakeMenu
  invoke CreateAcceleratorTable,accels,ACCEL_COUNT
  mov [hAccel],eax
@@ -497,8 +527,14 @@ start:
  jnz .loop
 .column_rule:
  cmp [hwndColumnRule],0
- je .main_accel
+ je .filter_dialog
  invoke IsDialogMessage,[hwndColumnRule],msg
+ test eax,eax
+ jnz .loop
+.filter_dialog:
+ cmp [hwndFilter],0
+ je .main_accel
+ invoke IsDialogMessage,[hwndFilter],msg
  test eax,eax
  jnz .loop
 .main_accel:
@@ -563,6 +599,9 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  invoke SetWindowLong,[hwndGrid],GWLP_WNDPROC,GridProc
  mov [oldGridProc],eax
  invoke SendMessage,[hwndGrid],LVM_SETEXTENDEDLISTVIEWSTYLE,0,LVS_EX_GRIDLINES or LVS_EX_FULLROWSELECT or LVS_EX_DOUBLEBUFFER
+ invoke CreateWindowEx,0,GRID_CLASS,0,WS_CHILD or LVS_REPORT,0,0,0,0,[hwnd],0,[hInst],0
+ mov [hwndData],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
  invoke SendMessage,[hwndGrid],LVM_GETHEADER,0,0
  mov [hwndHeader],eax
  invoke SetWindowLong,eax,GWLP_WNDPROC,HeaderProc
@@ -838,6 +877,15 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  jmp .retzero
 .notify:
  mov esi,[lparam]
+ mov eax,[hwndHeader]
+ cmp dword [esi],eax
+ jne .notify_grid
+ cmp dword [esi+8],HDN_ITEMCLICKW
+ jne .retzero
+ mov eax,[esi+12]
+ call ShowFilterWindow
+ jmp .retzero
+.notify_grid:
  cmp dword [esi+4],ID_GRID
  jne .retzero
  cmp dword [esi+8],NM_CUSTOMDRAW
@@ -882,8 +930,13 @@ proc WndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
 .draw_highlight:
  cmp [gridHighlightPtr],0
  je .draw_normal
+ mov [tmpSize],edx
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .draw_normal
  cmp eax,[csvRows]
  jae .draw_normal
+ mov edx,[tmpSize]
  cmp edx,[csvCols]
  jae .draw_normal
  imul eax,[csvCols]
@@ -950,6 +1003,13 @@ RegisterDelimiterClass:
 RegisterColumnRuleClass:
  mov [wc.lpfnWndProc],ColumnRuleWndProc
  mov [wc.lpszClassName],COLUMN_RULE_CLASS
+ mov [wc.hbrBackground],COLOR_BTNFACE+1
+ invoke RegisterClass,wc
+ ret
+
+RegisterFilterClass:
+ mov [wc.lpfnWndProc],FilterWndProc
+ mov [wc.lpszClassName],FILTER_CLASS
  mov [wc.hbrBackground],COLOR_BTNFACE+1
  invoke RegisterClass,wc
  ret
@@ -1047,21 +1107,8 @@ proc HeaderProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  test edx,HHT_ONDIVIDER or HHT_ONDIVOPEN
  jz .default
  mov edi,dword [headerHit+12]
- invoke RtlZeroMemory,lvcolumn,44
- mov dword [lvcolumn],LVCF_TEXT
- mov dword [lvcolumn+12],headerBuf
- mov dword [lvcolumn+16],256
- invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,edi,lvcolumn
- invoke GetDC,[hwnd]
- mov ebx,eax
- invoke SelectObject,ebx,[hFont]
- mov esi,eax
- invoke lstrlen,headerBuf
- invoke GetTextExtentPoint32,ebx,headerBuf,eax,headerHit
- invoke SelectObject,ebx,esi
- invoke ReleaseDC,[hwnd],ebx
- mov eax,dword [headerHit]
- add eax,20
+ invoke SendMessage,[hwndData],LVM_SETCOLUMNWIDTH,edi,LVSCW_AUTOSIZE
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNWIDTH,edi,0
  cmp eax,28
  jae @f
  mov eax,28
@@ -1227,6 +1274,107 @@ proc ColumnRuleWndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  ret
 endp
 
+proc FilterWndProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
+ cmp [wmsg],WM_CREATE
+ je .create
+ cmp [wmsg],WM_COMMAND
+ je .command
+ cmp [wmsg],WM_CTLCOLOREDIT
+ je .color
+ cmp [wmsg],WM_CTLCOLORSTATIC
+ je .color
+ cmp [wmsg],WM_ERASEBKGND
+ je .erase
+ cmp [wmsg],WM_CLOSE
+ je .close
+ cmp [wmsg],WM_DESTROY
+ je .destroy
+ invoke DefWindowProc,[hwnd],[wmsg],[wparam],[lparam]
+ ret
+.create:
+ invoke CreateWindowEx,0,STATIC_W,statusBuf,WS_CHILD or WS_VISIBLE,18,16,390,22,[hwnd],0,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,STATIC_W,filterPrompt,WS_CHILD or WS_VISIBLE,18,45,390,22,[hwnd],0,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,WS_EX_CLIENTEDGE,WINEDIT_CLASS,filterBuf,WS_CHILD or WS_VISIBLE or ES_AUTOHSCROLL,18,70,390,25,[hwnd],ID_FILTER_EDIT,[hInst],0
+ mov [hwndFilterEdit],eax
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SendMessage,eax,EM_LIMITTEXT,255,0
+ invoke CreateWindowEx,0,BUTTON_W,filterClear,WS_CHILD or WS_VISIBLE,124,110,112,26,[hwnd],ID_FILTER_CLEAR,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,BUTTON_W,buttonOk,WS_CHILD or WS_VISIBLE or BS_DEFPUSHBUTTON,244,110,76,26,[hwnd],ID_FILTER_OK,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke CreateWindowEx,0,BUTTON_W,buttonCancel,WS_CHILD or WS_VISIBLE,328,110,76,26,[hwnd],ID_FILTER_CANCEL,[hInst],0
+ invoke SendMessage,eax,WM_SETFONT,[hFont],TRUE
+ invoke SetFocus,[hwndFilterEdit]
+ invoke SendMessage,[hwndFilterEdit],EM_SETSEL,0,-1
+ xor eax,eax
+ ret
+.command:
+ mov eax,[wparam]
+ and eax,0FFFFh
+ cmp eax,ID_FILTER_OK
+ je .ok
+ cmp eax,ID_FILTER_CLEAR
+ je .clear
+ cmp eax,ID_FILTER_CANCEL
+ je .close
+ xor eax,eax
+ ret
+.ok:
+ invoke GetWindowText,[hwndFilterEdit],filterBuf,256
+ cmp word [filterBuf],0
+ je .invalid
+ mov eax,[filterDialogColumn]
+ mov [filterColumn],eax
+ call ApplyGridFilter
+ jmp .close
+.clear:
+ mov [filterColumn],-1
+ mov word [filterBuf],0
+ call RebuildVisibleGrid
+ jmp .close
+.invalid:
+ invoke MessageBox,[hwnd],filterInvalid,filterTitle,MB_OK or MB_ICONWARNING
+ xor eax,eax
+ ret
+.color:
+ cmp [darkmode],0
+ je .lightcolor
+ invoke SetTextColor,[wparam],0E8E8E8h
+ invoke SetBkColor,[wparam],202020h
+ mov eax,[hDarkBrush]
+ ret
+.lightcolor:
+ invoke SetTextColor,[wparam],0
+ invoke SetBkColor,[wparam],0FFFFFFh
+ mov eax,[hLightBrush]
+ ret
+.erase:
+ invoke GetClientRect,[hwnd],cellRect
+ cmp [darkmode],0
+ je @f
+ mov eax,[hDarkBrush]
+ jmp .fillerase
+@@:
+ mov eax,[hLightBrush]
+.fillerase:
+ invoke FillRect,[wparam],cellRect,eax
+ mov eax,1
+ ret
+.close:
+ invoke DestroyWindow,[hwnd]
+ xor eax,eax
+ ret
+.destroy:
+ mov [hwndFilter],0
+ mov [hwndFilterEdit],0
+ invoke EnableWindow,[hwndMain],TRUE
+ invoke SetForegroundWindow,[hwndMain]
+ xor eax,eax
+ ret
+endp
+
 proc CellProc uses ebx esi edi,hwnd,wmsg,wparam,lparam
  cmp [wmsg],WM_KEYDOWN
  jne .default
@@ -1357,7 +1505,7 @@ ShowColumnRuleWindow:
  mov dword [lvcolumn],LVCF_TEXT
  mov dword [lvcolumn+12],headerBuf
  mov dword [lvcolumn+16],256
- invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,[columnRuleColumn],lvcolumn
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNW,[columnRuleColumn],lvcolumn
  mov edi,statusBuf
  mov esi,columnRuleSelected
  call StrCopyW
@@ -1373,6 +1521,38 @@ ShowColumnRuleWindow:
  ret
 .invalid:
  invoke MessageBox,[hwndMain],columnRuleGridOnly,columnRuleTitle,MB_OK or MB_ICONWARNING
+ ret
+
+ShowFilterWindow:
+ cmp [viewMode],1
+ jne .ret
+ cmp eax,0
+ jl .ret
+ cmp eax,[csvCols]
+ jae .ret
+ mov [filterDialogColumn],eax
+ cmp eax,[filterColumn]
+ je .keepvalue
+ mov word [filterBuf],0
+.keepvalue:
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNW,[filterDialogColumn],lvcolumn
+ mov edi,statusBuf
+ mov esi,filterSelected
+ call StrCopyW
+ mov esi,headerBuf
+ call StrCatW
+ cmp [hwndFilter],0
+ jne .focus
+ invoke EnableWindow,[hwndMain],FALSE
+ invoke CreateWindowEx,WS_EX_DLGMODALFRAME,FILTER_CLASS,filterTitle,WS_POPUP or WS_CAPTION or WS_SYSMENU or WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,440,185,[hwndMain],0,[hInst],0
+ mov [hwndFilter],eax
+.focus:
+ invoke SetForegroundWindow,[hwndFilter]
+.ret:
  ret
 
 ApplyDelimiterChoice:
@@ -1551,10 +1731,30 @@ FormatGridStatus:
  call AppendUIntW
  mov esi,statusCols
  call StrCatW
- mov eax,[csvRows]
+ invoke SendMessage,[hwndGrid],LVM_GETITEMCOUNT,0,0
  call AppendUIntW
  mov esi,statusRows
  call StrCatW
+ cmp [filterColumn],0
+ jl .ret
+ mov esi,filterActive
+ call StrCatW
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNW,[filterColumn],lvcolumn
+ mov esi,headerBuf
+ call StrCatW
+ mov esi,filterEquals
+ call StrCatW
+ mov esi,filterBuf
+ call StrCatW
+ mov esi,filterRowsOf
+ call StrCatW
+ mov eax,[csvRows]
+ call AppendUIntW
+.ret:
  ret
 
 ShowRaw:
@@ -1636,6 +1836,8 @@ UpdateTitle:
  ret
 
 NewDocument:
+ mov [filterColumn],-1
+ mov word [filterBuf],0
  mov [loading],1
  invoke SetWindowText,[hwndEdit],0
  mov [loading],0
@@ -1732,6 +1934,8 @@ ExportGridPDF:
  cmp [viewMode],1
  jne .fail
  call CommitCellEdit
+ invoke SendMessage,[hwndGrid],LVM_GETITEMCOUNT,0,0
+ mov [pdfTotalRows],eax
  invoke CreateDC,pdfDriver,pdfPrinter,0,0
  test eax,eax
  jz .fail
@@ -1834,7 +2038,7 @@ ExportGridPDF:
  jae .endpage
  mov eax,[pdfRowStart]
  add eax,edi
- cmp eax,[csvRows]
+ cmp eax,[pdfTotalRows]
  jae .endpage
  mov [pdfCurRow],eax
  mov eax,edi
@@ -1859,12 +2063,12 @@ ExportGridPDF:
  jmp .row
 .endpage:
  invoke EndPage,[pdfDC]
- cmp [csvRows],0
+ cmp [pdfTotalRows],0
  je .nextcolpage
  mov eax,[pdfRowsPerPage]
  add [pdfRowStart],eax
  mov eax,[pdfRowStart]
- cmp eax,[csvRows]
+ cmp eax,[pdfTotalRows]
  jb .rowpage
 .nextcolpage:
  mov eax,[pdfColsPerPage]
@@ -1941,6 +2145,9 @@ proc DrawPdfCell uses ebx esi edi
  cmp [gridHighlightPtr],0
  je .frame
  mov eax,[pdfCurRow]
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .frame
  imul eax,[csvCols]
  add eax,[pdfCurCol]
  shl eax,2
@@ -2057,6 +2264,8 @@ OpenFileDocument:
  mov [textPtr],0
  mov [rawPtr],0
  mov [modified],0
+ mov [filterColumn],-1
+ mov word [filterBuf],0
  call ShowGrid
  call UpdateTitle
  mov eax,1
@@ -2148,12 +2357,213 @@ ClearGrid:
  mov [gridFindRow],-1
  mov [gridFindCol],-1
  invoke SendMessage,[hwndGrid],LVM_DELETEALLITEMS,0,0
+ invoke SendMessage,[hwndData],LVM_DELETEALLITEMS,0,0
 .cols:
  invoke SendMessage,[hwndGrid],LVM_DELETECOLUMN,0,0
  test eax,eax
  jnz .cols
+.datacols:
+ invoke SendMessage,[hwndData],LVM_DELETECOLUMN,0,0
+ test eax,eax
+ jnz .datacols
  mov [csvCols],0
  mov [csvRows],0
+ ret
+
+CloneGridToData:
+ xor edi,edi
+.column:
+ cmp edi,[csvCols]
+ jae .rows
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_FMT or LVCF_WIDTH or LVCF_TEXT or LVCF_SUBITEM
+ mov dword [lvcolumn+8],140
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ mov dword [lvcolumn+20],edi
+ invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,edi,lvcolumn
+ invoke SendMessage,[hwndData],LVM_INSERTCOLUMNW,edi,lvcolumn
+ inc edi
+ jmp .column
+.rows:
+ xor ebx,ebx
+.row:
+ cmp ebx,[csvRows]
+ jae .done
+ xor edi,edi
+.cell:
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],ebx
+ mov dword [lvitem+8],edi
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,ebx,lvitem
+ test edi,edi
+ jnz .subitem
+ or dword [lvitem],LVIF_PARAM
+ mov dword [lvitem+32],ebx
+ invoke SendMessage,[hwndData],LVM_INSERTITEMW,0,lvitem
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_PARAM
+ mov dword [lvitem+4],ebx
+ mov dword [lvitem+32],ebx
+ invoke SendMessage,[hwndGrid],LVM_SETITEMW,0,lvitem
+ jmp .nextcell
+.subitem:
+ invoke SendMessage,[hwndData],LVM_SETITEMTEXTW,ebx,lvitem
+.nextcell:
+ inc edi
+ cmp edi,[csvCols]
+ jb .cell
+ inc ebx
+ jmp .row
+.done:
+ ret
+
+GetVisibleSourceRow:
+ push edx
+ mov [sourceRowTemp],eax
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_PARAM
+ mov eax,[sourceRowTemp]
+ mov dword [lvitem+4],eax
+ invoke SendMessage,[hwndGrid],LVM_GETITEMW,0,lvitem
+ test eax,eax
+ jz .invalid
+ mov eax,dword [lvitem+32]
+ pop edx
+ ret
+.invalid:
+ mov eax,-1
+ pop edx
+ ret
+
+UpdateFilterHeaders:
+ xor edi,edi
+.loop:
+ cmp edi,[csvCols]
+ jae .done
+ invoke RtlZeroMemory,lvcolumn,44
+ mov dword [lvcolumn],LVCF_TEXT
+ mov dword [lvcolumn+12],headerBuf
+ mov dword [lvcolumn+16],256
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNW,edi,lvcolumn
+ cmp edi,[filterColumn]
+ jne .set
+ mov edi,headerBuf
+ mov esi,filterMarker
+ call StrCatW
+ mov edi,[filterColumn]
+.set:
+ invoke SendMessage,[hwndGrid],LVM_SETCOLUMNW,edi,lvcolumn
+ inc edi
+ jmp .loop
+.done:
+ ret
+
+ApplyGridFilter:
+ mov eax,[filterColumn]
+ cmp eax,0
+ jl RebuildVisibleGrid
+ cmp eax,[csvCols]
+ jb RebuildVisibleGrid
+ mov [filterColumn],-1
+ mov word [filterBuf],0
+
+RebuildVisibleGrid:
+ invoke SendMessage,[hwndGrid],LVM_DELETEALLITEMS,0,0
+ xor ebx,ebx
+ xor edi,edi
+.source_row:
+ cmp ebx,[csvRows]
+ jae .done_rows
+ cmp [filterColumn],0
+ jl .copy_row
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],ebx
+ mov eax,[filterColumn]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndData],LVM_GETITEMTEXTW,ebx,lvitem
+ call EqualsFilterTextI
+ test eax,eax
+ jz .next_source
+.copy_row:
+ xor esi,esi
+.copy_cell:
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],ebx
+ mov dword [lvitem+8],esi
+ mov dword [lvitem+20],fieldBuf
+ mov dword [lvitem+24],4096
+ invoke SendMessage,[hwndData],LVM_GETITEMTEXTW,ebx,lvitem
+ mov dword [lvitem+4],edi
+ test esi,esi
+ jnz .copy_subitem
+ or dword [lvitem],LVIF_PARAM
+ mov dword [lvitem+32],ebx
+ invoke SendMessage,[hwndGrid],LVM_INSERTITEMW,0,lvitem
+ jmp .next_cell
+.copy_subitem:
+ invoke SendMessage,[hwndGrid],LVM_SETITEMTEXTW,edi,lvitem
+.next_cell:
+ inc esi
+ cmp esi,[csvCols]
+ jb .copy_cell
+ inc edi
+.next_source:
+ inc ebx
+ jmp .source_row
+.done_rows:
+ mov [cellRow],-1
+ mov [cellCol],-1
+ mov [gridFindRow],-1
+ mov [gridFindCol],-1
+ call UpdateFilterHeaders
+ call FormatGridStatus
+ invoke SetWindowText,[hwndStatus],statusBuf
+ invoke InvalidateRect,[hwndGrid],0,TRUE
+ ret
+
+EqualsFilterTextI:
+ push esi
+ push edi
+ mov esi,fieldBuf
+ mov edi,filterBuf
+.compare:
+ mov ax,[esi]
+ mov dx,[edi]
+ cmp ax,'A'
+ jb @f
+ cmp ax,'Z'
+ ja @f
+ add ax,32
+@@:
+ cmp dx,'A'
+ jb @f
+ cmp dx,'Z'
+ ja @f
+ add dx,32
+@@:
+ cmp ax,dx
+ jne .no
+ test ax,ax
+ jz .yes
+ add esi,2
+ add edi,2
+ jmp .compare
+.yes:
+ mov eax,1
+ jmp .ret
+.no:
+ xor eax,eax
+.ret:
+ pop edi
+ pop esi
  ret
 
 GetEditorText:
@@ -2295,6 +2705,11 @@ ParseCSVToGrid:
  invoke GlobalAlloc,GMEM_FIXED or GMEM_ZEROINIT,eax
  mov [gridHighlightPtr],eax
 .nohighlights:
+ call CloneGridToData
+ cmp [filterColumn],0
+ jl @f
+ call ApplyGridFilter
+@@:
  invoke GlobalFree,[textPtr]
  mov [textPtr],0
  mov eax,1
@@ -2452,6 +2867,18 @@ CommitCellEdit:
  mov dword [lvitem+8],eax
  mov dword [lvitem+20],fieldBuf
  invoke SendMessage,[hwndGrid],LVM_SETITEMTEXTW,[cellRow],lvitem
+ mov eax,[cellRow]
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .destroy
+ mov ebx,eax
+ invoke RtlZeroMemory,lvitem,60
+ mov dword [lvitem],LVIF_TEXT
+ mov dword [lvitem+4],eax
+ mov eax,[cellCol]
+ mov dword [lvitem+8],eax
+ mov dword [lvitem+20],fieldBuf
+ invoke SendMessage,[hwndData],LVM_SETITEMTEXTW,ebx,lvitem
 .destroy:
  invoke DestroyWindow,[hwndCell]
  mov [hwndCell],0
@@ -2484,11 +2911,11 @@ SerializeGrid:
  mov dword [lvcolumn],LVCF_TEXT
  mov dword [lvcolumn+12],fieldBuf
  mov dword [lvcolumn+16],4096
- invoke SendMessage,[hwndGrid],LVM_GETCOLUMNW,esi,lvcolumn
+ invoke SendMessage,[hwndData],LVM_GETCOLUMNW,esi,lvcolumn
  jmp .append
 .datarow:
  mov dword [lvitem+4],ebx
- invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,ebx,lvitem
+ invoke SendMessage,[hwndData],LVM_GETITEMTEXTW,ebx,lvitem
 .append:
  call AppendCsvField
  inc esi
@@ -2513,6 +2940,10 @@ SerializeGrid:
  mov [textPtr],0
  mov [modified],1
  call UpdateTitle
+ cmp [filterColumn],0
+ jl @f
+ call RebuildVisibleGrid
+@@:
  ret
 
 AppendCsvField:
@@ -2723,7 +3154,8 @@ HighlightAllRaw:
 HighlightAllGrid:
  cmp [gridHighlightPtr],0
  je .ret
- mov esi,[csvRows]
+ invoke SendMessage,[hwndGrid],LVM_GETITEMCOUNT,0,0
+ mov esi,eax
  imul esi,[csvCols]
  xor ebx,ebx
 .loop:
@@ -2746,7 +3178,12 @@ HighlightAllGrid:
  call ContainsTextI
  test eax,eax
  jz .next
- mov eax,ebx
+ mov eax,[tmpSize]
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .next
+ imul eax,[csvCols]
+ add eax,[tmpLen]
  shl eax,2
  add eax,[gridHighlightPtr]
  mov edx,[highlightColor]
@@ -2771,9 +3208,11 @@ ApplyColumnRuleHighlight:
  jl .ret
  cmp eax,[csvCols]
  jae .ret
+ invoke SendMessage,[hwndGrid],LVM_GETITEMCOUNT,0,0
+ mov esi,eax
  xor ebx,ebx
 .loop:
- cmp ebx,[csvRows]
+ cmp ebx,esi
  jae .done
  invoke RtlZeroMemory,lvitem,60
  mov dword [lvitem],LVIF_TEXT
@@ -2785,12 +3224,16 @@ ApplyColumnRuleHighlight:
  invoke SendMessage,[hwndGrid],LVM_GETITEMTEXTW,ebx,lvitem
  mov dword [textNeedlePtr],columnRuleBuf
  call ContainsConfiguredTextI
- mov edx,eax
+ mov [tmpLen],eax
  mov eax,ebx
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .next
  imul eax,[csvCols]
  add eax,[columnRuleColumn]
  shl eax,2
  add eax,[gridHighlightPtr]
+ mov edx,[tmpLen]
  test edx,edx
  jz .mark
  mov edx,[highlightColor]
@@ -2841,8 +3284,9 @@ RemoveHighlight:
  mov eax,[cellRow]
  cmp eax,0
  jl .ret
- cmp eax,[csvRows]
- jae .ret
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .ret
  mov edx,[cellCol]
  cmp edx,0
  jl .ret
@@ -2936,8 +3380,9 @@ ApplyGridHighlight:
  mov eax,[cellRow]
  cmp eax,0
  jl .ret
- cmp eax,[csvRows]
- jae .ret
+ call GetVisibleSourceRow
+ cmp eax,0
+ jl .ret
  mov edx,[cellCol]
  cmp edx,0
  jl .ret
@@ -3030,7 +3475,8 @@ ShowHighlightContextMenu:
 FindNextGrid:
  cmp word [findBuf],0
  je .notfound
- mov esi,[csvRows]
+ invoke SendMessage,[hwndGrid],LVM_GETITEMCOUNT,0,0
+ mov esi,eax
  imul esi,[csvCols]
  test esi,esi
  jz .notfound
@@ -3590,13 +4036,13 @@ section '.rsrc' resource data readable
    dw 2
    align 4
 
- versioninfo version,4,1,0,0409h,04E4h,\
-  'FileDescription','CSVcoder 1.0 - compact native CSV viewer and editor',\
-  'FileVersion','1.0.0.0',\
+versioninfo version,4,1,0,0409h,04E4h,\
+  'FileDescription','CSVcoder 1.1.0 - compact native CSV viewer and editor',\
+  'FileVersion','1.1.0.0',\
   'InternalName','CSVcoder',\
   'OriginalFilename','CSVcoder.exe',\
   'ProductName','CSVcoder',\
-  'ProductVersion','1.0'
+  'ProductVersion','1.1.0'
 
 section '.idata' import data readable writeable
 library kernel32,'KERNEL32.DLL',\

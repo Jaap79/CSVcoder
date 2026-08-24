@@ -2,7 +2,7 @@
 
 ## Supported version
 
-CSVcoder 1.0 is the currently supported release.
+CSVcoder 1.1.0 is the currently supported release.
 
 ## Reporting a vulnerability
 
