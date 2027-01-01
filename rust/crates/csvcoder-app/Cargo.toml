@@ -1,0 +1,29 @@
+[package]
+name = "csvcoder-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "CSVcoder desktop app (eframe/egui, glow renderer)."
+
+[[bin]]
+name = "CSVcoder"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+default = ["update-check"]
+# Manual update check only (Ctrl+U / menu). No startup request, no telemetry.
+update-check = ["dep:ureq"]
+
+[dependencies]
+csvcoder-core = { path = "../csvcoder-core" }
+eframe = { version = "=0.38.1", default-features = false, features = ["glow", "default_fonts", "persistence", "accesskit", "clipboard", "links", "wayland", "x11"] }
+egui = "=0.38.1"
+rfd = "=0.18.0"
+ureq = { version = "3.6", optional = true, default-features = false, features = ["native-tls"] }
+
+[build-dependencies]
+winresource = "0.1"
