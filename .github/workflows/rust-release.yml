@@ -1,0 +1,68 @@
+name: Rust release
+# Push a version tag (e.g. v2.0.0-alpha.2) and this workflow tests,
+# builds a portable Windows exe and attaches it to the GitHub
+# Release for that tag: download CSVcoder.exe, double-click, done.
+# No installer and no VC++ Redistributable (static CRT, see below).
+on:
+  push:
+    tags:
+      - "v2.*"
+# Creating the release and uploading its asset needs write access
+# to repository contents; nothing else is granted.
+permissions:
+  contents: write
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      # Static CRT: no VC++ Redistributable needed on the target PC.
+      # Schannel/Win32 system DLLs are part of Windows itself.
+      RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --release
+      - name: Build portable exe
+        run: cargo build --release
+      # gh is preinstalled on GitHub-hosted runners, so no
+      # third-party release action is needed. The view/upload
+      # branch makes re-runs idempotent: an existing release gets
+      # its exe replaced instead of failing on "already exists".
+      # Tags with a hyphen (v2.0.0-alpha.2) become pre-releases.
+      - name: Attach CSVcoder.exe to the GitHub Release
+        working-directory: .
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          exe="rust/target/release/CSVcoder.exe"
+          test -f "$exe"
+          cat > release-notes.md <<'NOTES'
+          Portable Windows build of the Rust rewrite.
+
+          Download `CSVcoder.exe` below and double-click it. No installer
+          and no VC++ Redistributable needed (static CRT); settings are
+          stored in the OS config directory, your CSV files are untouched
+          until you save.
+
+          Windows SmartScreen may warn because the exe is unsigned:
+          choose "More info" -> "Run anyway" if you trust this release.
+          NOTES
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$exe" --clobber
+          else
+            prerelease=""
+            case "$GITHUB_REF_NAME" in
+              *-*) prerelease="--prerelease" ;;
+            esac
+            # $prerelease is intentionally unquoted: empty means no flag.
+            gh release create "$GITHUB_REF_NAME" "$exe" \
+              --title "CSVcoder $GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              $prerelease
+          fi
