@@ -1,0 +1,52 @@
+name: Rust CI
+on:
+  push:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-ci.yml"
+      - ".github/workflows/rust-release.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-ci.yml"
+      - ".github/workflows/rust-release.yml"
+  # Manual runs (Actions tab -> Rust CI -> Run workflow) also produce
+  # the downloadable Windows exe artifact, no push needed.
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-gnu
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --release
+      - run: cargo check --target x86_64-pc-windows-gnu
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      # Static CRT: the exe runs by double-clicking, with no VC++
+      # Redistributable to install first. Schannel/Win32 system
+      # DLLs are part of Windows itself.
+      RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      # Portable exe (no installer): download the CSVcoder-windows
+      # artifact zip from the workflow run, unzip, double-click.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CSVcoder-windows
+          path: rust/target/release/CSVcoder.exe
+          if-no-files-found: error
